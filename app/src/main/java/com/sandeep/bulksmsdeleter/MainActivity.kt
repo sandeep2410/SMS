@@ -181,10 +181,20 @@ class MainActivity : AppCompatActivity() {
     private fun applyWindowInsets() {
         val bottomBar = findViewById<LinearLayout>(R.id.bottom_bar)
         val root = findViewById<LinearLayout>(R.id.root_layout)
+        val typedValue = android.util.TypedValue()
+        val actionBarHeight = if (theme.resolveAttribute(android.R.attr.actionBarSize, typedValue, true)) {
+            android.util.TypedValue.complexToDimensionPixelSize(typedValue.data, resources.displayMetrics)
+        } else {
+            (56 * resources.displayMetrics.density).toInt()
+        }
+        val baseBottom = (10 * resources.displayMetrics.density).toInt()
+
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
             val sysBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            toolbar.layoutParams = toolbar.layoutParams.apply {
+                height = actionBarHeight + sysBars.top
+            }
             toolbar.updatePadding(top = sysBars.top)
-            val baseBottom = (10 * resources.displayMetrics.density).toInt()
             bottomBar.updatePadding(bottom = baseBottom + sysBars.bottom)
             insets
         }
@@ -367,23 +377,32 @@ class MainActivity : AppCompatActivity() {
     private fun updateSetupCard() {
         val permOk = hasSmsPermissions()
         val roleOk = isDefaultSmsApp()
+        val permLine = if (permOk) "✓ SMS access allowed" else "✕ SMS access needed"
+        val roleLine = if (roleOk) "✓ Default SMS active" else "✕ Default SMS app not set"
 
         when {
             permOk && roleOk -> {
                 cardSetup.visibility = View.GONE
+                if (allSms.isEmpty()) {
+                    toolbar.subtitle = "v2.1 · Ready"
+                }
             }
             !permOk -> {
                 cardSetup.visibility = View.VISIBLE
+                toolbar.subtitle = "v2.1 · Setup step 1 of 2"
                 tvSetupTitle.text = getString(R.string.setup_title)
                 tvSetupDesc.text =
-                    "Allow SMS access first. On Android 13+, if permissions appear greyed out, tap App Settings → menu (⋮) → Allow restricted settings."
+                    "$permLine\n$roleLine\n\n" +
+                        "Tap Allow SMS Access. On Android 13+, if greyed out, tap App Settings → menu (⋮) → Allow restricted settings."
                 btnSetupPrimary.text = getString(R.string.btn_grant_perm)
             }
             else -> {
                 cardSetup.visibility = View.VISIBLE
+                toolbar.subtitle = "v2.1 · Setup step 2 of 2"
                 tvSetupTitle.text = "One step left to enable deletion"
                 tvSetupDesc.text =
-                    "Android only allows the default SMS app to permanently delete messages. Set Bulk SMS as default while cleaning, then switch back anytime from the swap icon above."
+                    "$permLine\n$roleLine\n\n" +
+                        "Android only allows the default SMS app to permanently delete messages. Set Bulk SMS as default while cleaning, then switch back anytime using the swap icon (⇄) above."
                 btnSetupPrimary.text = getString(R.string.btn_set_default)
             }
         }
