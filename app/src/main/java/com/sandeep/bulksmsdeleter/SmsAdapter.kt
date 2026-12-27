@@ -60,7 +60,7 @@ class SmsAdapter(
         holder.tvBody.text = item.body.replace("\n", " ").trim().ifEmpty { "(Empty message)" }
         holder.tvDate.text = formatDate(item.dateMillis)
 
-        // Avatar circle: pastel initial -> flips to Google Blue checkmark circle when selected
+        // Frosted floating space glass card (golden halo border when selected)
         if (selected) {
             holder.tvAvatar.text = ""
             holder.tvAvatar.background = GradientDrawable().apply {
@@ -69,8 +69,9 @@ class SmsAdapter(
             }
             holder.ivCheck.visibility = View.VISIBLE
             holder.rowLayout.background = GradientDrawable().apply {
-                cornerRadius = 18f * density
+                cornerRadius = 20f * density
                 setColor(ContextCompat.getColor(ctx, R.color.gm_row_selected))
+                setStroke((1.6f * density).toInt().coerceAtLeast(1), ContextCompat.getColor(ctx, R.color.gm_halo_gold))
             }
         } else {
             val idx = abs(item.address.lowercase(Locale.ROOT).hashCode()) % avatarPalette.size
@@ -83,8 +84,19 @@ class SmsAdapter(
                 setColor(Color.parseColor(bgHex))
             }
             holder.ivCheck.visibility = View.GONE
-            holder.rowLayout.background = null
+            holder.rowLayout.background = GradientDrawable().apply {
+                cornerRadius = 20f * density
+                setColor(ContextCompat.getColor(ctx, R.color.gm_surface_card))
+                setStroke((1f * density).toInt().coerceAtLeast(1), ContextCompat.getColor(ctx, R.color.gm_outline))
+            }
         }
+
+        // Subtle organic zero-gravity tilt so cards feel suspended in space
+        val seed = abs(row.key.hashCode())
+        val baseTilt = ((seed % 5) - 2) * 0.45f
+        holder.rowLayout.rotation = baseTilt
+        holder.rowLayout.translationX = 0f
+        holder.rowLayout.translationY = 0f
 
         // Badge: show message count pill when grouped, else subtle category badge
         when {

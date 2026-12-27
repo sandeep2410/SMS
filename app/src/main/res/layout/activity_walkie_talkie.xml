@@ -1,11 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:id="@+id/wt_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/gm_bg"
-    android:orientation="vertical">
+    android:background="@color/gm_bg">
+
+    <com.sandeep.bulksmsdeleter.SpaceGalaxyView
+        android:id="@+id/wt_galaxy_view"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <LinearLayout
+        android:id="@+id/wt_root"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@android:color/transparent"
+        android:orientation="vertical">
 
     <!-- Top Bar -->
     <LinearLayout
@@ -227,4 +237,5 @@
             android:textColor="@color/gm_text_secondary"
             android:textSize="13sp" />
     </LinearLayout>
-</LinearLayout>
+    </LinearLayout>
+</FrameLayout>

@@ -2,24 +2,24 @@
 
 An independent, privacy-first Android app for categorizing, grouping, swiping to delete, and bulk-deleting SMS messages—plus an offline **AES-256-GCM encrypted Walkie-Talkie** for nearby phones running the same app on Wi-Fi or mobile hotspot.
 
-## Direct APK Download (v2.4 — Latest, R8 Shrunk)
+## Direct APK Download (v2.5 — Latest, R8 Shrunk)
 
-- **Download APK directly:** [SMS-v2.4-release.apk](https://github.com/sandeep2410/SMS/raw/apk-download/SMS-v2.4-release.apk)
+- **Download APK directly:** [SMS-v2.5-release.apk](https://github.com/sandeep2410/SMS/raw/apk-download/SMS-v2.5-release.apk)
 - **GitHub Actions Build (latest CI artifact):** [Actions → Build & Test APK](https://github.com/sandeep2410/SMS/actions)
 - **Privacy Policy:** [PRIVACY_POLICY.md](./PRIVACY_POLICY.md) · **License:** [MIT](./LICENSE)
-- **App Name:** `SMS` · **Package ID:** `com.sandeep.bulksmsdeleter` · **Version:** `2.4` (`versionCode 6`) · **Android:** `8.0+` (API 26–34)
+- **App Name:** `SMS` · **Package ID:** `com.sandeep.bulksmsdeleter` · **Version:** `2.5` (`versionCode 7`) · **Android:** `8.0+` (API 26–34)
 
 ---
 
 ## Install Guide & Troubleshooting
 
-1. **Updating from v2.1, v2.2, or v2.3?** Just install `SMS-v2.4-release.apk` right over it (same signing key).
+1. **Updating from v2.1–v2.4?** Just install `SMS-v2.5-release.apk` right over it (same signing key).
 2. **Updating from older v1.0 (`SMS`)?** Go to **Settings → Apps → SMS → Uninstall** first (earlier builds used a different debug keystore).
 3. **If Google Play Protect warns:**
    - Tap **More details → Install anyway**.
    - *(Note: No sideloaded APK requesting SMS permissions can programmatically bypass Play Protect warnings—only publishing on Google Play removes that warning.)*
 4. **Where to find the app after installing:**
-   - Look under **`S`** for **`SMS`** in your app drawer (emerald green message bubble + red trash badge icon).
+   - Look under **`S`** for **`SMS`** in your app drawer (new custom blue-to-violet smiling speech bubble with golden halo & heart icon).
    - You can also confirm it in **Settings → Apps → See all apps → SMS → Open**.
 5. **If SMS permissions are greyed out (Android 13+ "Restricted setting"):**
    - Inside **SMS**, tap **App Settings** → tap **⋮** (top right) → **Allow restricted settings**.
@@ -30,6 +30,12 @@ An independent, privacy-first Android app for categorizing, grouping, swiping to
 ---
 
 ## All Updates & Fixes
+
+### v2.5 (Custom Icon, Space Galaxy UI & Shake-to-Scramble)
+- **Custom app icon:** Applied the new blue-to-violet smiling bubble with golden halo & pink heart across all launcher densities (`mdpi`–`xxxhdpi`) plus adaptive foreground/gradient background XMLs.
+- **Animated Space Galaxy background (`SpaceGalaxyView`):** Deep cosmic gradient, drifting cyan/violet/pink nebula clouds, 92 twinkling stars with phone-tilt parallax, and shooting stars behind both the inbox and Walkie-Talkie screens.
+- **Floating glass message cards:** Translucent frosted cards with icy-blue borders (golden halo border when selected) and gentle zero-gravity tilt so messages visibly float over space.
+- **Shake-to-scramble physics:** Shake your phone (accelerometer) to trigger a star-warp burst, haptic feedback, and scramble all visible message cards across space before they smoothly spring back into place.
 
 ### v2.4 (Smaller Size, Sender Grouping, Swipe-to-Delete, Encrypted Walkie-Talkie & Hardening)
 - **Much smaller APK (R8 shrinking):** Enabled `isMinifyEnabled = true`, `isShrinkResources = true`, English-only `resourceConfigurations`, and packaging excludes (`META-INF`, `DebugProbesKt.bin`)—built with zero extra SDK bloat.

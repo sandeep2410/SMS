@@ -1,38 +1,39 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Distinct Original Material 3 Light Palette (Ocean Teal + Crisp Slate) -->
-    <color name="gm_primary">#0F5C6E</color>
-    <color name="gm_on_primary">#FFFFFF</color>
-    <color name="gm_primary_container">#D4ECF1</color>
-    <color name="gm_on_primary_container">#07303A</color>
+    <!-- Space Galaxy Theme Palette (matching sky-blue -> violet -> golden-halo icon) -->
+    <color name="gm_primary">#67C8FF</color>
+    <color name="gm_on_primary">#071836</color>
+    <color name="gm_primary_container">#253A6E</color>
+    <color name="gm_on_primary_container">#E0F2FE</color>
 
-    <color name="gm_bg">#FBFDFD</color>
-    <color name="gm_surface_pill">#EAF1F3</color>
-    <color name="gm_surface_card">#F0F5F6</color>
-    <color name="gm_row_selected">#E3F1F4</color>
-    <color name="gm_divider">#E6ECEE</color>
-    <color name="gm_outline">#B8C5C9</color>
+    <color name="gm_bg">#060918</color>
+    <color name="gm_surface_pill">#C2162144</color>
+    <color name="gm_surface_card">#BF141D3C</color>
+    <color name="gm_row_selected">#D9243E78</color>
+    <color name="gm_divider">#337DD3FC</color>
+    <color name="gm_outline">#4D7DD3FC</color>
+    <color name="gm_halo_gold">#FDE047</color>
 
-    <color name="gm_text_primary">#162124</color>
-    <color name="gm_text_secondary">#435358</color>
-    <color name="gm_text_muted">#6D7D82</color>
+    <color name="gm_text_primary">#F1F6FF</color>
+    <color name="gm_text_secondary">#C2D1EE</color>
+    <color name="gm_text_muted">#8DA1CA</color>
 
-    <color name="gm_danger">#B3261E</color>
-    <color name="gm_danger_container">#F9DEDC</color>
+    <color name="gm_danger">#FF8FA3</color>
+    <color name="gm_danger_container">#881337</color>
     <color name="gm_on_danger">#FFFFFF</color>
 
-    <color name="gm_status_ok">#146C2E</color>
-    <color name="gm_status_warn">#B06000</color>
+    <color name="gm_status_ok">#6EE7B7</color>
+    <color name="gm_status_warn">#FDE047</color>
 
-    <!-- Category badge subtle tints -->
-    <color name="cat_otp">#A15A00</color>
-    <color name="cat_otp_bg">#FEF5DE</color>
-    <color name="cat_bank">#0F6B43</color>
-    <color name="cat_bank_bg">#DFF3E8</color>
-    <color name="cat_promo">#6B2D9E</color>
-    <color name="cat_promo_bg">#F1E7FA</color>
-    <color name="cat_personal">#0F5C6E</color>
-    <color name="cat_personal_bg">#E0F0F4</color>
-    <color name="cat_other">#435358</color>
-    <color name="cat_other_bg">#EDF1F2</color>
+    <!-- Category badge tints tuned for dark galaxy glass -->
+    <color name="cat_otp">#FDE047</color>
+    <color name="cat_otp_bg">#40FDE047</color>
+    <color name="cat_bank">#6EE7B7</color>
+    <color name="cat_bank_bg">#3810B981</color>
+    <color name="cat_promo">#D8B4FE</color>
+    <color name="cat_promo_bg">#3D8B5CF6</color>
+    <color name="cat_personal">#7DD3FC</color>
+    <color name="cat_personal_bg">#3838BDF8</color>
+    <color name="cat_other">#CBD5E1</color>
+    <color name="cat_other_bg">#3094A3B8</color>
 </resources>

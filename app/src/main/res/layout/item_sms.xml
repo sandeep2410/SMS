@@ -4,19 +4,21 @@
     android:id="@+id/row_sms"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginStart="8dp"
-    android:layout_marginEnd="8dp"
-    android:layout_marginTop="2dp"
-    android:layout_marginBottom="2dp"
+    android:layout_marginStart="12dp"
+    android:layout_marginEnd="12dp"
+    android:layout_marginTop="5dp"
+    android:layout_marginBottom="5dp"
     android:clickable="true"
+    android:clipToOutline="false"
+    android:elevation="6dp"
     android:focusable="true"
     android:foreground="?attr/selectableItemBackground"
     android:gravity="center_vertical"
     android:orientation="horizontal"
     android:paddingStart="12dp"
     android:paddingEnd="14dp"
-    android:paddingTop="11dp"
-    android:paddingBottom="11dp">
+    android:paddingTop="12dp"
+    android:paddingBottom="12dp">
 
     <!-- Google Messages Signature 46dp Avatar (flips to blue checkmark when selected) -->
     <FrameLayout

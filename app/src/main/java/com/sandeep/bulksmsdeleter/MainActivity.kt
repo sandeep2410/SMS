@@ -8,6 +8,10 @@ import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.drawable.GradientDrawable
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -15,8 +19,10 @@ import android.provider.Settings
 import android.provider.Telephony
 import android.text.Editable
 import android.text.TextWatcher
+import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.WindowManager
+import android.view.animation.OvershootInterpolator
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageButton
@@ -46,8 +52,16 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import kotlin.math.sqrt
+import kotlin.random.Random
 
-class MainActivity : AppCompatActivity() {
+class MainActivity : AppCompatActivity(), SensorEventListener {
+
+    private lateinit var galaxyView: SpaceGalaxyView
+    private var sensorManager: SensorManager? = null
+    private var accelerometer: Sensor? = null
+    private var lastShakeMs = 0L
+    private var lastAccelMag = SensorManager.GRAVITY_EARTH
 
     private lateinit var topContainer: FrameLayout
     private lateinit var headerSearch: LinearLayout
@@ -217,6 +231,69 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         updateSetupCard()
+        galaxyView.resumeAnimation()
+        accelerometer?.let {
+            sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_UI)
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        sensorManager?.unregisterListener(this)
+        galaxyView.pauseAnimation()
+    }
+
+    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+
+    override fun onSensorChanged(event: SensorEvent?) {
+        if (event?.sensor?.type != Sensor.TYPE_ACCELEROMETER) return
+        val ax = event.values[0]
+        val ay = event.values[1]
+        val az = event.values[2]
+        galaxyView.setTilt(ax, ay)
+
+        val mag = sqrt((ax * ax + ay * ay + az * az).toDouble()).toFloat()
+        val delta = mag - lastAccelMag
+        lastAccelMag = mag
+
+        val now = System.currentTimeMillis()
+        if (delta > SHAKE_DELTA_THRESHOLD && now - lastShakeMs > SHAKE_COOLDOWN_MS) {
+            lastShakeMs = now
+            scrambleFloatingCards()
+        }
+    }
+
+    private fun scrambleFloatingCards() {
+        if (isBusy) return
+        galaxyView.triggerBurst()
+        recyclerSms.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        val density = resources.displayMetrics.density
+        val count = recyclerSms.childCount
+        for (i in 0 until count) {
+            val child = recyclerSms.getChildAt(i) ?: continue
+            val dx = (Random.nextFloat() * 2f - 1f) * 85f * density
+            val dy = (Random.nextFloat() * 2f - 1f) * 44f * density
+            val rot = (Random.nextFloat() * 2f - 1f) * 18f
+            val baseTilt = ((i % 5) - 2) * 0.45f
+
+            child.animate().cancel()
+            child.animate()
+                .translationX(dx)
+                .translationY(dy)
+                .rotation(rot)
+                .setDuration(260L)
+                .withEndAction {
+                    child.animate()
+                        .translationX(0f)
+                        .translationY(0f)
+                        .rotation(baseTilt)
+                        .setInterpolator(OvershootInterpolator(1.1f))
+                        .setDuration(720L)
+                        .start()
+                }
+                .start()
+        }
+        Toast.makeText(this, "Messages scrambled in space", Toast.LENGTH_SHORT).show()
     }
 
     override fun onDestroy() {
@@ -225,6 +302,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun bindViews() {
+        galaxyView = findViewById(R.id.galaxy_view)
+        sensorManager = getSystemService(SENSOR_SERVICE) as? SensorManager
+        accelerometer = sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+
         topContainer = findViewById(R.id.top_container)
         headerSearch = findViewById(R.id.header_search)
         headerSelection = findViewById(R.id.header_selection)
@@ -535,11 +616,11 @@ class MainActivity : AppCompatActivity() {
         when {
             permOk && roleOk -> {
                 cardSetup.visibility = View.GONE
-                tvSubtitleMeta.text = if (allSms.isEmpty()) "v2.4 · Ready" else "${displayedRows.size} shown · v2.4"
+                tvSubtitleMeta.text = if (allSms.isEmpty()) "v2.5 · Ready" else "${displayedRows.size} shown · v2.5"
             }
             !permOk -> {
                 cardSetup.visibility = View.VISIBLE
-                tvSubtitleMeta.text = "v2.4 · Step 1 of 2"
+                tvSubtitleMeta.text = "v2.5 · Step 1 of 2"
                 tvSetupTitle.text = getString(R.string.setup_title)
                 tvSetupDesc.text =
                     "$permLine\n$roleLine\n\n" +
@@ -548,7 +629,7 @@ class MainActivity : AppCompatActivity() {
             }
             else -> {
                 cardSetup.visibility = View.VISIBLE
-                tvSubtitleMeta.text = "v2.4 · Step 2 of 2"
+                tvSubtitleMeta.text = "v2.5 · Step 2 of 2"
                 tvSetupTitle.text = "Set as default to delete"
                 tvSetupDesc.text =
                     "$permLine\n$roleLine\n\n" +
@@ -859,5 +940,7 @@ class MainActivity : AppCompatActivity() {
         private const val KEY_APP_LOCK = "key_app_lock"
         private const val KEY_AUTO_PROMPTED = "key_auto_prompted"
         private const val KEY_GROUP_SENDERS = "key_group_senders"
+        private const val SHAKE_DELTA_THRESHOLD = 9.5f
+        private const val SHAKE_COOLDOWN_MS = 650L
     }
 }

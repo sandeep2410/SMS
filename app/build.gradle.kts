@@ -11,8 +11,8 @@ android {
         applicationId = "com.sandeep.bulksmsdeleter"
         minSdk = 26
         targetSdk = 34
-        versionCode = 6
-        versionName = "2.4"
+        versionCode = 7
+        versionName = "2.5"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Strip unused library translations to reduce APK size
         resourceConfigurations += listOf("en")
