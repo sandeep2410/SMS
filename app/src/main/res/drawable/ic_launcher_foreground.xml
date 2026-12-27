@@ -1,13 +1,22 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Message bubble -->
     <path
-        android:fillColor="#38BDF8"
-        android:pathData="M30,36h48c3.3,0 6,2.7 6,6v24c0,3.3 -2.7,6 -6,6H30c-3.3,0 -6,-2.7 -6,-6V42c0,-3.3 2.7,-6 6,-6z" />
+        android:fillColor="#FFFFFF"
+        android:pathData="M34,32h40c4.4,0 8,3.6 8,8v22c0,4.4 -3.6,8 -8,8H48l-12,10v-10h-2c-4.4,0 -8,-3.6 -8,-8V40c0,-4.4 3.6,-8 8,-8z" />
+    <!-- Clean message lines / check sweep -->
     <path
-        android:fillColor="#0F172A"
-        android:pathData="M30,42l24,15l24,-15v5l-24,15l-24,-15z" />
+        android:fillColor="#0B6E4F"
+        android:pathData="M38,44h32v5h-32zM38,54h22v5h-22z" />
+    <!-- Small trash/clean badge dot -->
+    <path
+        android:fillColor="#DC2626"
+        android:pathData="M73,54m-8,0a8,8 0,1 1,16 0a8,8 0,1 1,-16 0" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M69.5,52.5h7v1.6h-7zM70.5,55h5v4h-5z" />
 </vector>

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="brand_primary">#0B6E4F</color>
+    <color name="brand_on_primary">#FFFFFF</color>
+    <color name="brand_primary_container">#D5F2E6</color>
+    <color name="brand_on_primary_container">#063D2B</color>
+
+    <color name="surface_bg">#F6F8F7</color>
+    <color name="surface_card">#FFFFFF</color>
+    <color name="surface_selected">#E3F3EC</color>
+    <color name="outline_subtle">#DCE3DF</color>
+    <color name="outline_selected">#0B6E4F</color>
+
+    <color name="text_primary">#141C18</color>
+    <color name="text_secondary">#526159</color>
+    <color name="text_muted">#74837B</color>
+
+    <color name="danger">#C62828</color>
+    <color name="danger_bg">#FDECEC</color>
+
+    <color name="cat_otp">#B45309</color>
+    <color name="cat_otp_bg">#FEF3C7</color>
+    <color name="cat_bank">#047857</color>
+    <color name="cat_bank_bg">#D1FAE5</color>
+    <color name="cat_promo">#6D28D9</color>
+    <color name="cat_promo_bg">#EDE9FE</color>
+    <color name="cat_personal">#0369A1</color>
+    <color name="cat_personal_bg">#E0F2FE</color>
+    <color name="cat_other">#475569</color>
+    <color name="cat_other_bg">#E2E8F0</color>
+</resources>

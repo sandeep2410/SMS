@@ -1,4 +1,4 @@
-﻿name: Build Debug APK
+name: Build & Test APK
 on:
   push:
     branches: [ main ]
@@ -22,11 +22,11 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Build Debug APK
-        run: gradle assembleDebug
+      - name: Run unit tests & build Debug APK
+        run: gradle testDebugUnitTest assembleDebug
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: BulkSmsDeleter-debug
+          name: BulkSmsDeleter-v2-debug
           path: app/build/outputs/apk/debug/app-debug.apk

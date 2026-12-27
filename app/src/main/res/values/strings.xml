@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Bulk SMS</string>
+    <string name="search_hint">Search sender or message…</string>
+    <string name="notification_channel_name">Incoming SMS</string>
+    <string name="notification_channel_desc">Shows new messages received while Bulk SMS is your default SMS app.</string>
+    <string name="setup_title">Finish setup to delete messages</string>
+    <string name="setup_step_perm">1. Allow SMS access to read your messages</string>
+    <string name="setup_step_role">2. Set as default SMS app (Android requirement for deletion)</string>
+    <string name="btn_grant_perm">Allow SMS Access</string>
+    <string name="btn_set_default">Set as Default SMS App</string>
+    <string name="btn_open_settings">App Settings</string>
+    <string name="btn_restore_default">Switch Default</string>
+    <string name="btn_select_all">Select All</string>
+    <string name="btn_clear_sel">Clear</string>
+    <string name="btn_delete">Delete</string>
+    <string name="empty_no_perm">Allow SMS access to load your messages.</string>
+    <string name="empty_no_matches">No messages match your filters.</string>
+    <string name="empty_inbox">Your inbox is empty.</string>
+    <string name="help_title">How to Enable &amp; Use Bulk SMS</string>
+</resources>

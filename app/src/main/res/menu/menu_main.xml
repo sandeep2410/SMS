@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+    <item
+        android:id="@+id/action_refresh"
+        android:icon="@drawable/ic_refresh"
+        android:title="Refresh messages"
+        app:showAsAction="ifRoom" />
+    <item
+        android:id="@+id/action_switch_default"
+        android:icon="@drawable/ic_swap"
+        android:title="Switch default SMS app"
+        app:showAsAction="ifRoom" />
+    <item
+        android:id="@+id/action_help"
+        android:icon="@drawable/ic_help"
+        android:title="Setup guide"
+        app:showAsAction="ifRoom" />
+</menu>
