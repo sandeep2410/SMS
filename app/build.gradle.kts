@@ -1,29 +1,60 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
 
+// Load private release keystore from local keystore.properties (gitignored) or CI env vars
+val keystoreProps = Properties()
+val keystorePropsFile = rootProject.file("keystore.properties")
+if (keystorePropsFile.exists()) {
+    keystorePropsFile.inputStream().use { keystoreProps.load(it) }
+}
+val releaseStorePath = System.getenv("RELEASE_STORE_FILE") ?: keystoreProps.getProperty("storeFile")
+val releaseStorePass = System.getenv("RELEASE_STORE_PASSWORD") ?: keystoreProps.getProperty("storePassword")
+val releaseKeyAlias = System.getenv("RELEASE_KEY_ALIAS") ?: keystoreProps.getProperty("keyAlias")
+val releaseKeyPass = System.getenv("RELEASE_KEY_PASSWORD") ?: keystoreProps.getProperty("keyPassword")
+val hasReleaseKey = !releaseStorePath.isNullOrBlank() &&
+    file(releaseStorePath).exists() &&
+    !releaseStorePass.isNullOrBlank() &&
+    !releaseKeyAlias.isNullOrBlank() &&
+    !releaseKeyPass.isNullOrBlank()
+
 android {
     namespace = "com.sandeep.bulksmsdeleter"
-    compileSdk = 34
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "com.sandeep.bulksmsdeleter"
         minSdk = 26
-        targetSdk = 34
-        versionCode = 8
-        versionName = "2.6"
+        targetSdk = 35
+        versionCode = 10
+        versionName = "2.8"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        // Strip unused library translations to reduce APK size
         resourceConfigurations += listOf("en")
+    }
+
+    signingConfigs {
+        if (hasReleaseKey) {
+            create("release") {
+                storeFile = file(releaseStorePath!!)
+                storePassword = releaseStorePass
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPass
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            // Sign with debug key so v2.4 updates seamlessly over v2.1–v2.3 without uninstalling
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (hasReleaseKey) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

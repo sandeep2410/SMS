@@ -1,6 +1,7 @@
 package com.sandeep.bulksmsdeleter
 
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.LayoutInflater
 import android.view.View
@@ -22,8 +23,10 @@ class SmsAdapter(
     private val isRowSelectedProvider: (SmsRow) -> Boolean,
     private val onOpenThread: (SmsRow) -> Unit,
     private val onToggleRow: (SmsRow) -> Unit,
-    private val onOpenDetail: (SmsRow) -> Unit
+    private val onQuickCopyOtp: (String) -> Unit
 ) : ListAdapter<SmsRow, SmsAdapter.ViewHolder>(DiffCallback) {
+
+    var themeMode: String = AppPrefs.THEME_GALAXY
 
     private val timeFmt = SimpleDateFormat("HH:mm", Locale.getDefault())
     private val dayFmt = SimpleDateFormat("EEE", Locale.getDefault())
@@ -52,32 +55,74 @@ class SmsAdapter(
         val ctx = holder.itemView.context
         val density = ctx.resources.displayMetrics.density
         val selected = isRowSelectedProvider(row)
+        val isLight = themeMode == AppPrefs.THEME_LIGHT
+        val hasUnread = row.unreadCount > 0
 
-        holder.tvSender.text = if (row.isGrouped && row.count > 1) {
-            "${item.address} (${row.count})"
-        } else {
-            item.address
+        val baseTitle = item.displayName.ifBlank { item.address }
+        val pinPrefix = if (row.isPinned) "📌 " else ""
+        holder.tvSender.text = when {
+            row.isGrouped && row.count > 1 -> "$pinPrefix$baseTitle (${row.count})"
+            else -> "$pinPrefix$baseTitle"
         }
-        holder.tvBody.text = item.body.replace("\n", " ").trim().ifEmpty { "(Empty message)" }
-        holder.tvDate.text = formatDate(item.dateMillis)
+        holder.tvSender.setTextColor(Color.parseColor(if (isLight) "#142026" else "#F1F6FF"))
+        holder.tvSender.setTypeface(null, Typeface.BOLD)
 
-        // Frosted floating space glass card (golden halo border when selected)
+        holder.tvBody.text = item.body.replace("\n", " ").trim().ifEmpty { "(Empty message)" }
+        holder.tvBody.setTextColor(
+            Color.parseColor(
+                when {
+                    isLight && hasUnread -> "#142026"
+                    isLight -> "#4D6068"
+                    hasUnread -> "#FFFFFF"
+                    else -> "#C2D1EE"
+                }
+            )
+        )
+        holder.tvBody.setTypeface(null, if (hasUnread) Typeface.BOLD else Typeface.NORMAL)
+
+        holder.tvDate.text = formatDate(item.dateMillis)
+        holder.tvDate.setTextColor(
+            Color.parseColor(
+                when {
+                    hasUnread && isLight -> "#0F5C6E"
+                    hasUnread -> "#67C8FF"
+                    isLight -> "#6C7D84"
+                    else -> "#8DA1CA"
+                }
+            )
+        )
+
+        val cardBg = when {
+            selected && isLight -> Color.parseColor("#D4ECF1")
+            selected -> ContextCompat.getColor(ctx, R.color.gm_row_selected)
+            isLight -> Color.WHITE
+            themeMode == AppPrefs.THEME_DARK -> Color.parseColor("#181D21")
+            else -> ContextCompat.getColor(ctx, R.color.gm_surface_card)
+        }
+        val strokeColor = when {
+            selected && isLight -> Color.parseColor("#0F5C6E")
+            selected -> ContextCompat.getColor(ctx, R.color.gm_halo_gold)
+            isLight -> Color.parseColor("#DDE6E9")
+            themeMode == AppPrefs.THEME_DARK -> Color.parseColor("#2A333A")
+            else -> ContextCompat.getColor(ctx, R.color.gm_outline)
+        }
+
         if (selected) {
             holder.tvAvatar.text = ""
             holder.tvAvatar.background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(ContextCompat.getColor(ctx, R.color.gm_primary))
+                setColor(Color.parseColor(if (isLight) "#0F5C6E" else "#67C8FF"))
             }
             holder.ivCheck.visibility = View.VISIBLE
             holder.rowLayout.background = GradientDrawable().apply {
                 cornerRadius = 20f * density
-                setColor(ContextCompat.getColor(ctx, R.color.gm_row_selected))
-                setStroke((1.6f * density).toInt().coerceAtLeast(1), ContextCompat.getColor(ctx, R.color.gm_halo_gold))
+                setColor(cardBg)
+                setStroke((1.6f * density).toInt().coerceAtLeast(1), strokeColor)
             }
         } else {
-            val idx = abs(item.address.lowercase(Locale.ROOT).hashCode()) % avatarPalette.size
+            val idx = abs(row.senderKey.hashCode()) % avatarPalette.size
             val (bgHex, fgHex) = avatarPalette[idx]
-            val initial = item.address.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString() ?: "#"
+            val initial = baseTitle.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString() ?: "#"
             holder.tvAvatar.text = initial
             holder.tvAvatar.setTextColor(Color.parseColor(fgHex))
             holder.tvAvatar.background = GradientDrawable().apply {
@@ -87,31 +132,47 @@ class SmsAdapter(
             holder.ivCheck.visibility = View.GONE
             holder.rowLayout.background = GradientDrawable().apply {
                 cornerRadius = 20f * density
-                setColor(ContextCompat.getColor(ctx, R.color.gm_surface_card))
-                setStroke((1f * density).toInt().coerceAtLeast(1), ContextCompat.getColor(ctx, R.color.gm_outline))
+                setColor(cardBg)
+                setStroke((1f * density).toInt().coerceAtLeast(1), strokeColor)
             }
         }
 
-        // Subtle organic zero-gravity tilt so cards feel suspended in space
-        val seed = abs(row.key.hashCode())
-        val baseTilt = ((seed % 5) - 2) * 0.45f
-        holder.rowLayout.rotation = baseTilt
-        holder.rowLayout.translationX = 0f
-        holder.rowLayout.translationY = 0f
-
-        // Badge: show message count pill when grouped, else subtle category badge
+        // Badge priority: Unread count -> OTP Copy shortcut -> Group count -> Category pill
+        val otp = if (item.category == SmsClassifier.CAT_OTP) SmsClassifier.extractOtp(item.body) else null
         when {
+            hasUnread -> {
+                holder.tvCategory.visibility = View.VISIBLE
+                holder.tvCategory.text = "${row.unreadCount} new"
+                holder.tvCategory.setTextColor(Color.parseColor(if (isLight) "#FFFFFF" else "#071836"))
+                holder.tvCategory.background = GradientDrawable().apply {
+                    cornerRadius = 10f * density
+                    setColor(Color.parseColor(if (isLight) "#0F5C6E" else "#67C8FF"))
+                }
+                holder.tvCategory.setOnClickListener(null)
+            }
+            otp != null -> {
+                holder.tvCategory.visibility = View.VISIBLE
+                holder.tvCategory.text = "Copy $otp"
+                holder.tvCategory.setTextColor(Color.parseColor(if (isLight) "#7C4300" else "#FDE047"))
+                holder.tvCategory.background = GradientDrawable().apply {
+                    cornerRadius = 10f * density
+                    setColor(Color.parseColor(if (isLight) "#FEF3C7" else "#40FDE047"))
+                }
+                holder.tvCategory.setOnClickListener { onQuickCopyOtp(otp) }
+            }
             row.isGrouped && row.count > 1 -> {
                 holder.tvCategory.visibility = View.VISIBLE
                 holder.tvCategory.text = "${row.count} msgs"
-                holder.tvCategory.setTextColor(ContextCompat.getColor(ctx, R.color.gm_on_primary_container))
+                holder.tvCategory.setTextColor(Color.parseColor(if (isLight) "#07303A" else "#E0F2FE"))
                 holder.tvCategory.background = GradientDrawable().apply {
                     cornerRadius = 10f * density
-                    setColor(ContextCompat.getColor(ctx, R.color.gm_primary_container))
+                    setColor(Color.parseColor(if (isLight) "#E0F0F4" else "#253A6E"))
                 }
+                holder.tvCategory.setOnClickListener(null)
             }
             item.category == SmsClassifier.CAT_OTHER -> {
                 holder.tvCategory.visibility = View.GONE
+                holder.tvCategory.setOnClickListener(null)
             }
             else -> {
                 val (fgRes, bgRes) = categoryColors(item.category)
@@ -122,7 +183,14 @@ class SmsAdapter(
                     cornerRadius = 10f * density
                     setColor(ContextCompat.getColor(ctx, bgRes))
                 }
+                holder.tvCategory.setOnClickListener(null)
             }
+        }
+
+        if (themeMode != AppPrefs.THEME_GALAXY) {
+            holder.rowLayout.translationX = 0f
+            holder.rowLayout.translationY = 0f
+            holder.rowLayout.rotation = 0f
         }
 
         holder.avatarContainer.setOnClickListener { onToggleRow(row) }

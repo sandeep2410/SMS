@@ -2,26 +2,45 @@
 
 An independent, privacy-first Android app for categorizing, grouping, swiping to delete, and bulk-deleting SMS messages—plus an offline **AES-256-GCM encrypted Walkie-Talkie** for nearby phones running the same app on Wi-Fi or mobile hotspot.
 
-## Direct APK Download (v2.6 — Latest, R8 Shrunk)
+## Direct APK Download (v2.8 — Latest, Signed Release, API 35)
 
-- **Download APK directly:** [SMS-v2.6-release.apk](https://github.com/sandeep2410/SMS/raw/apk-download/SMS-v2.6-release.apk)
-- **GitHub Actions Build (latest CI artifact):** [Actions → Build & Test APK](https://github.com/sandeep2410/SMS/actions)
+- **Download APK directly:** [SMS-v2.8-release.apk](https://github.com/sandeep2410/SMS/raw/apk-download/SMS-v2.8-release.apk)
+- **Store Assets:** [icon_512x512.png](./store-assets/icon_512x512.png) · [feature_graphic_1024x500.png](./store-assets/feature_graphic_1024x500.png)
+- **GitHub Actions Build (APK + AAB):** [Actions → Build & Test APK](https://github.com/sandeep2410/SMS/actions)
 - **Privacy Policy:** [PRIVACY_POLICY.md](./PRIVACY_POLICY.md) · **License:** [MIT](./LICENSE)
-- **App Name:** `SMS` · **Package ID:** `com.sandeep.bulksmsdeleter` · **Version:** `2.6` (`versionCode 8`) · **Android:** `8.0+` (API 26–34)
+- **App Name:** `SMS` · **Package ID:** `com.sandeep.bulksmsdeleter` · **Version:** `2.8` (`versionCode 10`) · **Android:** `8.0+` (API 26–35)
 
 ---
 
-## Install Guide & Troubleshooting
+## Install Guide & Free Store Publishing
 
-1. **Updating from v2.1–v2.5?** Install `SMS-v2.6-release.apk` right over it (same signing key).
-2. **Updating from older v1.0 (`SMS`)?** Uninstall the old app first (different signing key).
-3. **If Google Play Protect warns:** Tap **More details → Install anyway**.
-4. **If SMS permissions are greyed out (Android 13+):** **App Settings → ⋮ → Allow restricted settings**, then allow SMS access & set default SMS app.
-5. **Switch back anytime:** Tap **Swap (`⇄`)** inside the search bar.
+1. **Upgrading from v2.6 or earlier?** Uninstall the older debug-signed app once, then install `SMS-v2.8-release.apk` (v2.7+ uses a real 2048-bit RSA release signing key).
+2. **If Google Play Protect warns:** Tap **More details → Install anyway**.
+3. **If SMS permissions are greyed out (Android 13+):** **App Settings → ⋮ → Allow restricted settings**, then allow SMS access & set default SMS app.
+4. **Free app stores ready for this signed APK:**
+   - **Indus Appstore** (India / PhonePe), **Samsung Galaxy Store**, **Amazon Appstore**, and **F-Droid**.
+   - Upload `SMS-v2.8-release.apk`, `store-assets/icon_512x512.png`, `store-assets/feature_graphic_1024x500.png`, and [PRIVACY_POLICY.md](./PRIVACY_POLICY.md).
+   - **Important:** Back up your private release keystore (`sms-release.jks`) off GitHub—you need the same key for future store updates.
 
 ---
 
 ## All Updates & Fixes
+
+### v2.8 (OTP Copy, Contacts, Dual-SIM, Pin/Block, Quick Clean, Themes, Encrypted Backup & Update Checker)
+- **One-tap OTP Copy:** Automatic OTP code detection adds a **`Copy <code>`** pill on OTP cards, a **`Copy <code>`** notification action (`OtpCopyReceiver`), and a long-press copy option inside chat threads.
+- **Contact names & picker:** Optional `READ_CONTACTS` resolves saved contact names (with caching and search matching) plus a **Contacts** picker button on the new-message `To:` row.
+- **Dual-SIM support:** Optional `READ_PHONE_STATE` displays active **SIM 1 / SIM 2** selector chips when replying or composing.
+- **Unread indicators & Pin/Block:** Bold unread previews with **`N new`** badges (auto-marked read when opening a thread), **Pin/Unpin** threads to top (automatically skipped by Select All and Quick Clean), and **Block/Unblock** senders to silence incoming notifications.
+- **Quick Clean:** One-tap cleanup dialog inside **`Filters`** for **OTPs > 24h**, **Promos > 30d**, and **All unpinned > 90d** (always skips pinned threads).
+- **Theme Switcher:** Choose **Space Galaxy** (floating cards + shake-to-scramble), **Light**, or **Dark** inside **`Filters → Theme`** or **Security & Tools**.
+- **Local Encrypted Backup:** Export all messages locally as an **AES-256-GCM** encrypted `.smsenc` file via **Security & Tools → Export Encrypted SMS Backup** (zero cloud upload).
+- **In-app Update Checker:** Check GitHub `apk-download` for newer releases from **Security & Tools → Check for App Updates**.
+
+### v2.7 (Release Signing, Android 15 / API 35 & Store Assets)
+- **Upgraded `compileSdk` / `targetSdk` to API `35` (Android 15)** for modern app store compatibility.
+- **Real 2048-bit RSA release signing:** Configured via local gitignored `keystore.properties` or CI env vars (`RELEASE_STORE_FILE`, `RELEASE_STORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD`) with clean debug fallback for CI.
+- **Added `.aab` bundle CI build** (`bundleRelease`) alongside R8-shrunk `assembleRelease`.
+- **Store listing assets:** Added `store-assets/icon_512x512.png` and `store-assets/feature_graphic_1024x500.png`.
 
 ### v2.6 (Conversation Threads, Send SMS, Compact Filters & Live Floating Cards)
 - **One thread per number (`ChatActivity`):** All incoming & outgoing messages from/to the same number (including `+91`, `0`, or bare 10-digit formats) stay inside one single conversation thread.
@@ -75,4 +94,4 @@ gradle testDebugUnitTest assembleRelease
 
 Output APK: `app/build/outputs/apk/release/app-release.apk`
 
-> **Release key note:** For public Play Store distribution, generate and privately back up your own release keystore (never commit it to GitHub). This repo's release build currently signs with the debug key strictly so existing sideloaded v2.1–v2.3 installs can upgrade cleanly without uninstalling.
+> **Release key note:** Releases from v2.7 onward are signed with a private 2048-bit RSA release keystore stored outside this repo (`keystore.properties` and `*.jks` are gitignored). Back up your keystore privately—losing it prevents updating existing store listings.

@@ -3,10 +3,14 @@ package com.sandeep.bulksmsdeleter
 import android.Manifest
 import android.app.role.RoleManager
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.hardware.Sensor
 import android.hardware.SensorEvent
@@ -21,6 +25,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.provider.Telephony
 import android.text.Editable
+import android.text.InputType
 import android.text.TextWatcher
 import android.view.HapticFeedbackConstants
 import android.view.View
@@ -50,6 +55,9 @@ import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
+import org.json.JSONArray
+import java.net.HttpURLConnection
+import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -61,6 +69,7 @@ import kotlin.random.Random
 
 class MainActivity : AppCompatActivity(), SensorEventListener {
 
+    private lateinit var rootLayout: FrameLayout
     private lateinit var galaxyView: SpaceGalaxyView
     private var sensorManager: SensorManager? = null
     private var accelerometer: Sensor? = null
@@ -72,7 +81,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private val floatHandler = Handler(Looper.getMainLooper())
     private val floatRunnable = object : Runnable {
         override fun run() {
-            if (!isScrambling && !isSwiping && !isBusy) {
+            if (themeMode == AppPrefs.THEME_GALAXY && !isScrambling && !isSwiping && !isBusy) {
                 val t = SystemClock.uptimeMillis() / 1000f
                 val density = resources.displayMetrics.density
                 for (i in 0 until recyclerSms.childCount) {
@@ -100,10 +109,13 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private lateinit var tvSelCount: TextView
     private lateinit var btnSelAll: ImageButton
     private lateinit var btnSelDelete: ImageButton
+    private lateinit var tvTitleMain: TextView
     private lateinit var tvSubtitleMeta: TextView
     private lateinit var chipToggleFilters: Chip
     private lateinit var panelFilters: MaterialCardView
     private lateinit var chipGroupSenders: Chip
+    private lateinit var chipQuickClean: Chip
+    private lateinit var chipTheme: Chip
     private lateinit var btnResetFilters: TextView
 
     private lateinit var cardSetup: MaterialCardView
@@ -130,13 +142,20 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private var activeCategory = SmsClassifier.CAT_ALL
     private var activeMinAgeDays = 0
     private var groupBySender = true // Default to conversation threads (one card per number)
+    private var themeMode = AppPrefs.THEME_GALAXY
     private var isBusy = false
     private var autoPrompted = false
     private var appUnlockedThisSession = false
     private var hadLoadedOnce = false
+    private var pendingBackupPassphrase: String? = null
 
-    private val prefs by lazy { getSharedPreferences(PREFS_NAME, MODE_PRIVATE) }
-    private val fullFmt = SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.getDefault())
+    private val backupExportLauncher =
+        registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+            val pass = pendingBackupPassphrase
+            pendingBackupPassphrase = null
+            if (uri == null || pass.isNullOrEmpty()) return@registerForActivityResult
+            writeEncryptedBackup(uri, pass)
+        }
 
     private val ageOptions = listOf(
         0 to "Any time",
@@ -192,6 +211,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
         autoPrompted = savedInstanceState?.getBoolean(KEY_AUTO_PROMPTED, false) ?: false
         groupBySender = savedInstanceState?.getBoolean(KEY_GROUP_SENDERS, true) ?: true
+        themeMode = AppPrefs.getThemeMode(this)
 
         bindViews()
         applyWindowInsets()
@@ -204,6 +224,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         setupCategoryChips()
         setupButtons()
         setupBackHandling()
+        applyThemeMode()
 
         handleIncomingSendIntent(intent)
 
@@ -217,7 +238,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         proceedAfterUnlock()
     }
 
-    private fun isAppLockEnabled(): Boolean = prefs.getBoolean(KEY_APP_LOCK, false)
+    private fun isAppLockEnabled(): Boolean = AppPrefs.isAppLockEnabled(this)
 
     private fun proceedAfterUnlock() {
         updateSetupCard()
@@ -248,15 +269,19 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     override fun onResume() {
         super.onResume()
+        themeMode = AppPrefs.getThemeMode(this)
+        applyThemeMode()
         updateSetupCard()
         if (hadLoadedOnce && hasSmsPermissions() && !isBusy) {
             loadSmsMessages(silent = true)
         }
-        galaxyView.resumeAnimation()
-        floatHandler.removeCallbacks(floatRunnable)
-        floatHandler.post(floatRunnable)
-        accelerometer?.let {
-            sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_UI)
+        if (themeMode == AppPrefs.THEME_GALAXY) {
+            galaxyView.resumeAnimation()
+            floatHandler.removeCallbacks(floatRunnable)
+            floatHandler.post(floatRunnable)
+            accelerometer?.let {
+                sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_UI)
+            }
         }
     }
 
@@ -270,6 +295,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
 
     override fun onSensorChanged(event: SensorEvent?) {
+        if (themeMode != AppPrefs.THEME_GALAXY) return
         if (event?.sensor?.type != Sensor.TYPE_ACCELEROMETER) return
         val ax = event.values[0]
         val ay = event.values[1]
@@ -288,7 +314,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun scrambleFloatingCards() {
-        if (isBusy || recyclerSms.childCount == 0) return
+        if (themeMode != AppPrefs.THEME_GALAXY || isBusy || recyclerSms.childCount == 0) return
         isScrambling = true
         galaxyView.triggerBurst()
         recyclerSms.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
@@ -331,6 +357,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun bindViews() {
+        rootLayout = findViewById(R.id.root_layout)
         galaxyView = findViewById(R.id.galaxy_view)
         sensorManager = getSystemService(SENSOR_SERVICE) as? SensorManager
         accelerometer = sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
@@ -348,10 +375,13 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         tvSelCount = findViewById(R.id.tv_sel_count)
         btnSelAll = findViewById(R.id.btn_sel_all)
         btnSelDelete = findViewById(R.id.btn_sel_delete)
+        tvTitleMain = findViewById(R.id.tv_title_main)
         tvSubtitleMeta = findViewById(R.id.tv_subtitle_meta)
         chipToggleFilters = findViewById(R.id.chip_toggle_filters)
         panelFilters = findViewById(R.id.panel_filters)
         chipGroupSenders = findViewById(R.id.chip_group_senders)
+        chipQuickClean = findViewById(R.id.chip_quick_clean)
+        chipTheme = findViewById(R.id.chip_theme)
         btnResetFilters = findViewById(R.id.btn_reset_filters)
 
         cardSetup = findViewById(R.id.card_setup)
@@ -370,11 +400,10 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun applyWindowInsets() {
-        val root = findViewById<FrameLayout>(R.id.root_layout)
         val baseFabMargin = (20 * resources.displayMetrics.density).toInt()
         val baseListBottom = (104 * resources.displayMetrics.density).toInt()
 
-        ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
+        ViewCompat.setOnApplyWindowInsetsListener(rootLayout) { _, insets ->
             val sysBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             topContainer.updatePadding(top = sysBars.top)
             recyclerSms.updatePadding(bottom = baseListBottom + sysBars.bottom)
@@ -413,6 +442,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             groupBySender = checked
             applyFilters()
         }
+        chipQuickClean.setOnClickListener { showQuickCleanDialog() }
+        chipTheme.setOnClickListener { showThemePicker() }
         btnResetFilters.setOnClickListener {
             activeCategory = SmsClassifier.CAT_ALL
             activeMinAgeDays = 0
@@ -467,8 +498,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 }
             },
             onToggleRow = { row -> toggleRow(row) },
-            onOpenDetail = { row -> toggleRow(row) }
+            onQuickCopyOtp = { otp -> copyOtp(otp) }
         )
+        adapter.themeMode = themeMode
         recyclerSms.layoutManager = LinearLayoutManager(this)
         recyclerSms.adapter = adapter
     }
@@ -617,7 +649,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             Manifest.permission.READ_SMS,
             Manifest.permission.RECEIVE_SMS,
             Manifest.permission.SEND_SMS,
-            Manifest.permission.RECEIVE_MMS
+            Manifest.permission.RECEIVE_MMS,
+            Manifest.permission.READ_CONTACTS,
+            Manifest.permission.READ_PHONE_STATE
         )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             perms.add(Manifest.permission.POST_NOTIFICATIONS)
@@ -696,18 +730,18 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         when {
             permOk && roleOk -> {
                 cardSetup.visibility = View.GONE
-                tvSubtitleMeta.text = if (allSms.isEmpty()) "v2.6 · Ready" else "${displayedRows.size} ${if (groupBySender) "threads" else "msgs"} · v2.6"
+                tvSubtitleMeta.text = if (allSms.isEmpty()) "v2.8 · Ready" else "${displayedRows.size} ${if (groupBySender) "threads" else "msgs"} · v2.8"
             }
             !permOk -> {
                 cardSetup.visibility = View.VISIBLE
-                tvSubtitleMeta.text = "v2.6 · Step 1/2"
+                tvSubtitleMeta.text = "v2.8 · Step 1/2"
                 tvSetupTitle.text = getString(R.string.setup_title)
                 tvSetupDesc.text = "$permLine\n$roleLine\n\nOn Android 13+, if greyed out: App Settings → ⋮ → Allow restricted settings."
                 btnSetupPrimary.text = getString(R.string.btn_grant_perm)
             }
             else -> {
                 cardSetup.visibility = View.VISIBLE
-                tvSubtitleMeta.text = "v2.6 · Step 2/2"
+                tvSubtitleMeta.text = "v2.8 · Step 2/2"
                 tvSetupTitle.text = "Set as default to delete"
                 tvSetupDesc.text = "$permLine\n$roleLine\n\nAndroid requires default SMS status to delete messages."
                 btnSetupPrimary.text = getString(R.string.btn_set_default)
@@ -728,13 +762,13 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.help_title)
             .setMessage(
-                "• Tap a conversation to read all messages & send replies.\n" +
-                    "• Tap an avatar (or long-press) to multi-select & bulk delete.\n" +
-                    "• Tap Filters to open categories, age filters & view mode.\n" +
-                    "• Swipe any row to delete; shake phone to scramble in space!\n" +
+                "• Tap a conversation to read, reply, pin, block, or pick SIM.\n" +
+                    "• Tap Copy <code> on OTP cards or notifications.\n" +
+                    "• Tap Filters for categories, Quick Clean & Theme.\n" +
+                    "• Swipe any row to delete; shake phone in Galaxy mode!\n" +
                     "• Tap Mic for offline AES-256-GCM Walkie-Talkie."
             )
-            .setPositiveButton("Security & Lock") { _, _ -> showSecurityDialog() }
+            .setPositiveButton("Security & Tools") { _, _ -> showSecurityDialog() }
             .setNeutralButton("App Settings") { _, _ -> openAppSettings() }
             .setNegativeButton("OK", null)
             .show()
@@ -743,28 +777,329 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private fun showSecurityDialog() {
         val lockOn = isAppLockEnabled()
         val certShort = AppSecurity.getSigningCertSha256(this).take(23) + "…"
+        val items = arrayOf(
+            if (lockOn) "Disable App Lock (currently ON)" else "Enable App Lock (currently OFF)",
+            "Export Encrypted SMS Backup (.smsenc)",
+            "Quick Clean (Old OTPs / Promos)",
+            "Theme: ${themeDisplayName(themeMode)}",
+            "Check for App Updates",
+            "Switch Default SMS App"
+        )
         MaterialAlertDialogBuilder(this)
-            .setTitle("Security & Privacy")
-            .setMessage(
-                "✓ FLAG_SECURE (no screenshots/recents)\n" +
-                    "✓ Backups & cloud transfer disabled\n" +
-                    "✓ Tapjacking protection active\n" +
-                    "✓ 100% offline SMS · zero tracking\n" +
-                    "✓ AES-256-GCM Walkie-Talkie PIN\n" +
-                    "App Lock: ${if (lockOn) "ON" else "OFF"}\n" +
-                    "Sig: $certShort"
-            )
-            .setPositiveButton(if (lockOn) "Disable App Lock" else "Enable App Lock") { _, _ ->
-                if (!lockOn && !AppSecurity.isDeviceLockAvailable(this)) {
-                    Toast.makeText(this, "Set a phone PIN/fingerprint first", Toast.LENGTH_LONG).show()
-                } else {
-                    prefs.edit().putBoolean(KEY_APP_LOCK, !lockOn).apply()
-                    Toast.makeText(this, "App Lock ${if (!lockOn) "ON" else "OFF"}", Toast.LENGTH_SHORT).show()
+            .setTitle("Security & Tools · v2.8")
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> {
+                        if (!lockOn && !AppSecurity.isDeviceLockAvailable(this)) {
+                            Toast.makeText(this, "Set a phone PIN/fingerprint first", Toast.LENGTH_LONG).show()
+                        } else {
+                            AppPrefs.setAppLockEnabled(this, !lockOn)
+                            Toast.makeText(this, "App Lock ${if (!lockOn) "ON" else "OFF"}", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    1 -> promptEncryptedBackup()
+                    2 -> showQuickCleanDialog()
+                    3 -> showThemePicker()
+                    4 -> checkForUpdates()
+                    5 -> openDefaultAppsSettings()
                 }
             }
-            .setNeutralButton("Switch Default") { _, _ -> openDefaultAppsSettings() }
             .setNegativeButton("Close", null)
+            .setNeutralButton("Sig Info") { _, _ ->
+                MaterialAlertDialogBuilder(this)
+                    .setTitle("Security Summary")
+                    .setMessage(
+                        "✓ FLAG_SECURE (no screenshots/recents)\n" +
+                            "✓ Cloud backups & transfer disabled\n" +
+                            "✓ Tapjacking protection active\n" +
+                            "✓ 100% local SMS · zero tracking\n" +
+                            "✓ AES-256-GCM Walkie-Talkie & Backup\n" +
+                            "Sig: $certShort"
+                    )
+                    .setPositiveButton("OK", null)
+                    .show()
+            }
             .show()
+    }
+
+    private fun themeDisplayName(mode: String): String = when (mode) {
+        AppPrefs.THEME_LIGHT -> "Light"
+        AppPrefs.THEME_DARK -> "Dark"
+        else -> "Space Galaxy"
+    }
+
+    private fun showThemePicker() {
+        val modes = arrayOf(AppPrefs.THEME_GALAXY, AppPrefs.THEME_LIGHT, AppPrefs.THEME_DARK)
+        val labels = arrayOf("Space Galaxy (floating + shake)", "Light", "Dark")
+        val currentIdx = modes.indexOf(themeMode).coerceAtLeast(0)
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Choose Theme")
+            .setSingleChoiceItems(labels, currentIdx) { dialog, which ->
+                themeMode = modes[which]
+                AppPrefs.setThemeMode(this, themeMode)
+                applyThemeMode()
+                dialog.dismiss()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun applyThemeMode() {
+        val density = resources.displayMetrics.density
+        val isLight = themeMode == AppPrefs.THEME_LIGHT
+        val isGalaxy = themeMode == AppPrefs.THEME_GALAXY
+
+        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = isLight
+        adapter.themeMode = themeMode
+        chipTheme.text = "Theme: ${if (isGalaxy) "Galaxy" else themeDisplayName(themeMode)}"
+
+        rootLayout.setBackgroundColor(
+            when (themeMode) {
+                AppPrefs.THEME_LIGHT -> Color.parseColor("#F3F6F8")
+                AppPrefs.THEME_DARK -> Color.parseColor("#0F1418")
+                else -> ContextCompat.getColor(this, R.color.gm_bg)
+            }
+        )
+
+        val pillBg = when (themeMode) {
+            AppPrefs.THEME_LIGHT -> Color.WHITE
+            AppPrefs.THEME_DARK -> Color.parseColor("#1B2227")
+            else -> ContextCompat.getColor(this, R.color.gm_surface_pill)
+        }
+        val pillStroke = when (themeMode) {
+            AppPrefs.THEME_LIGHT -> Color.parseColor("#D0DCE0")
+            AppPrefs.THEME_DARK -> Color.parseColor("#2E3840")
+            else -> Color.parseColor("#557DD3FC")
+        }
+        headerSearch.background = GradientDrawable().apply {
+            cornerRadius = 28f * density
+            setColor(pillBg)
+            setStroke((1f * density).toInt().coerceAtLeast(1), pillStroke)
+        }
+
+        val primaryText = Color.parseColor(if (isLight) "#142026" else "#F1F6FF")
+        val secondaryText = Color.parseColor(if (isLight) "#52656D" else "#B4C4E6")
+        tvTitleMain.setTextColor(primaryText)
+        tvSubtitleMeta.setTextColor(secondaryText)
+        etSearch.setTextColor(primaryText)
+        etSearch.setHintTextColor(secondaryText)
+        btnRefresh.imageTintList = ColorStateList.valueOf(secondaryText)
+        btnSwitchDefault.imageTintList = ColorStateList.valueOf(secondaryText)
+        btnHelp.imageTintList = ColorStateList.valueOf(secondaryText)
+        btnClearSearch.imageTintList = ColorStateList.valueOf(secondaryText)
+        tvEmpty.setTextColor(secondaryText)
+        tvLoading.setTextColor(secondaryText)
+
+        panelFilters.setCardBackgroundColor(
+            when (themeMode) {
+                AppPrefs.THEME_LIGHT -> Color.WHITE
+                AppPrefs.THEME_DARK -> Color.parseColor("#181F24")
+                else -> ContextCompat.getColor(this, R.color.gm_surface_card)
+            }
+        )
+        panelFilters.strokeColor = pillStroke
+
+        if (isGalaxy) {
+            galaxyView.visibility = View.VISIBLE
+            galaxyView.resumeAnimation()
+            floatHandler.removeCallbacks(floatRunnable)
+            floatHandler.post(floatRunnable)
+            accelerometer?.let {
+                sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_UI)
+            }
+        } else {
+            galaxyView.pauseAnimation()
+            galaxyView.visibility = View.GONE
+            sensorManager?.unregisterListener(this)
+            floatHandler.removeCallbacks(floatRunnable)
+            for (i in 0 until recyclerSms.childCount) {
+                val child = recyclerSms.getChildAt(i) ?: continue
+                child.animate().cancel()
+                child.translationX = 0f
+                child.translationY = 0f
+                child.rotation = 0f
+            }
+        }
+        adapter.notifyDataSetChanged()
+    }
+
+    private fun copyOtp(otp: String) {
+        val cb = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+        cb.setPrimaryClip(ClipData.newPlainText("OTP", otp))
+        Toast.makeText(this, "Copied OTP: $otp", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun showQuickCleanDialog() {
+        if (!hasSmsPermissions()) {
+            requestSmsPermissions()
+            return
+        }
+        val pinnedKeys = AppPrefs.getPinnedKeys(this)
+        val now = System.currentTimeMillis()
+        val unpinned = allSms.filter { !pinnedKeys.contains(SmsClassifier.normalizeSenderKey(it.address)) }
+        val oldOtps = unpinned.filter { it.category == SmsClassifier.CAT_OTP && now - it.dateMillis > 86_400_000L }
+        val oldPromos = unpinned.filter { it.category == SmsClassifier.CAT_PROMO && now - it.dateMillis > 30L * 86_400_000L }
+        val oldAny = unpinned.filter { now - it.dateMillis > 90L * 86_400_000L }
+
+        val options = arrayOf(
+            "OTPs older than 24h (${oldOtps.size})",
+            "Promos older than 30 days (${oldPromos.size})",
+            "All unpinned older than 90 days (${oldAny.size})"
+        )
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Quick Clean (skips pinned)")
+            .setItems(options) { _, which ->
+                val target = when (which) {
+                    0 -> oldOtps
+                    1 -> oldPromos
+                    else -> oldAny
+                }
+                if (target.isEmpty()) {
+                    Toast.makeText(this, "Nothing to clean!", Toast.LENGTH_SHORT).show()
+                } else {
+                    val label = when (which) {
+                        0 -> "old OTPs"
+                        1 -> "old promos"
+                        else -> "messages > 90d"
+                    }
+                    confirmDeleteIds(target.map { it.id }, label)
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun promptEncryptedBackup() {
+        if (!hasSmsPermissions()) {
+            requestSmsPermissions()
+            return
+        }
+        if (allSms.isEmpty()) {
+            Toast.makeText(this, "No messages to back up", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val input = EditText(this).apply {
+            hint = "Passphrase (min 4 chars)"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        val pad = (20 * resources.displayMetrics.density).toInt()
+        val container = FrameLayout(this).apply {
+            setPadding(pad, pad / 2, pad, 0)
+            addView(input)
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Encrypted SMS Backup")
+            .setMessage("Encrypts ${allSms.size} messages locally with AES-256-GCM. Remember this passphrase.")
+            .setView(container)
+            .setPositiveButton("Choose File") { _, _ ->
+                val pass = input.text?.toString()?.trim().orEmpty()
+                if (pass.length < 4) {
+                    Toast.makeText(this, "Use at least 4 characters", Toast.LENGTH_SHORT).show()
+                } else {
+                    pendingBackupPassphrase = pass
+                    val stamp = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
+                    backupExportLauncher.launch("sms-backup-$stamp.smsenc")
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun writeEncryptedBackup(uri: Uri, passphrase: String) {
+        val snapshot = allSms.toList()
+        Toast.makeText(this, "Encrypting backup…", Toast.LENGTH_SHORT).show()
+        ioExecutor.execute {
+            val error = try {
+                val key = AppSecurity.deriveChannelKey(passphrase)
+                    ?: throw IllegalArgumentException("Invalid passphrase")
+                val jsonBytes = SmsRepository.buildBackupJson(snapshot).toByteArray(Charsets.UTF_8)
+                val encrypted = AppSecurity.encryptPacket(jsonBytes, key)
+                contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(encrypted)
+                    out.flush()
+                } ?: throw IllegalStateException("Could not open file")
+                null
+            } catch (e: Exception) {
+                e.message ?: e.javaClass.simpleName
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (error == null) {
+                    Toast.makeText(this, "Saved encrypted backup (${snapshot.size} msgs)", Toast.LENGTH_LONG).show()
+                } else {
+                    Toast.makeText(this, "Backup failed: $error", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    private fun checkForUpdates() {
+        Toast.makeText(this, "Checking GitHub…", Toast.LENGTH_SHORT).show()
+        ioExecutor.execute {
+            var latestApkName: String? = null
+            var latestUrl = LATEST_APK_FALLBACK_URL
+            var err: String? = null
+            try {
+                val conn = (URL("https://api.github.com/repos/sandeep2410/SMS/contents?ref=apk-download")
+                    .openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 8000
+                    readTimeout = 8000
+                    setRequestProperty("Accept", "application/vnd.github+json")
+                }
+                val code = conn.responseCode
+                if (code in 200..299) {
+                    val body = conn.inputStream.bufferedReader().use { it.readText() }
+                    val arr = JSONArray(body)
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.getJSONObject(i)
+                        val name = obj.optString("name")
+                        if (name.endsWith(".apk")) {
+                            latestApkName = name
+                            latestUrl = obj.optString("download_url").ifBlank {
+                                "https://github.com/sandeep2410/SMS/raw/apk-download/$name"
+                            }
+                            break
+                        }
+                    }
+                } else {
+                    err = "HTTP $code"
+                }
+                conn.disconnect()
+            } catch (e: Exception) {
+                err = e.message ?: e.javaClass.simpleName
+            }
+
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                val currentName = "SMS-v2.8-release.apk"
+                when {
+                    err != null -> {
+                        MaterialAlertDialogBuilder(this)
+                            .setTitle("Update Check")
+                            .setMessage("Could not check automatically ($err). Open download page?")
+                            .setPositiveButton("Open") { _, _ ->
+                                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(latestUrl)))
+                            }
+                            .setNegativeButton("Close", null)
+                            .show()
+                    }
+                    latestApkName != null && latestApkName != currentName -> {
+                        MaterialAlertDialogBuilder(this)
+                            .setTitle("Update Available")
+                            .setMessage("Found $latestApkName (you have v2.8). Download now?")
+                            .setPositiveButton("Download") { _, _ ->
+                                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(latestUrl)))
+                            }
+                            .setNegativeButton("Later", null)
+                            .show()
+                    }
+                    else -> {
+                        Toast.makeText(this, "You are on the latest version (v2.8)", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
     }
 
     private fun handleIncomingSendIntent(intent: Intent?) {
@@ -806,7 +1141,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         ioExecutor.execute {
             var error: String? = null
             val loaded = try {
-                SmsRepository.loadMessages(contentResolver)
+                SmsRepository.loadMessages(contentResolver, this)
             } catch (_: SecurityException) {
                 error = "Allow SMS access in App Settings."
                 emptyList()
@@ -833,13 +1168,14 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private fun applyFilters() {
         val query = etSearch.text?.toString().orEmpty()
         val now = System.currentTimeMillis()
+        val pinnedKeys = AppPrefs.getPinnedKeys(this)
         val filtered = allSms.filter { item ->
             SmsClassifier.matchesFilters(item, activeCategory, query, activeMinAgeDays, now)
         }
         displayedRows = if (groupBySender) {
-            SmsClassifier.groupRowsBySender(filtered)
+            SmsClassifier.groupRowsBySender(filtered, pinnedKeys)
         } else {
-            SmsClassifier.toFlatRows(filtered)
+            SmsClassifier.toFlatRows(filtered, pinnedKeys)
         }
         adapter.submitList(displayedRows)
         updateFilterBadge()
@@ -887,9 +1223,18 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     private fun toggleSelectAll() {
         if (isBusy || displayedRows.isEmpty()) return
-        val allIds = displayedRows.flatMap { it.ids }.distinct()
-        val allSelected = allIds.all { selectedIds.contains(it) }
-        if (allSelected) allIds.forEach { selectedIds.remove(it) } else allIds.forEach { selectedIds.add(it) }
+        val unpinnedRows = displayedRows.filter { !it.isPinned }
+        val targetRows = if (unpinnedRows.isNotEmpty()) unpinnedRows else displayedRows
+        val targetIds = targetRows.flatMap { it.ids }.distinct()
+        val allSelected = targetIds.all { selectedIds.contains(it) }
+        if (allSelected) {
+            targetIds.forEach { selectedIds.remove(it) }
+        } else {
+            targetIds.forEach { selectedIds.add(it) }
+            if (unpinnedRows.size < displayedRows.size) {
+                Toast.makeText(this, "Pinned threads skipped", Toast.LENGTH_SHORT).show()
+            }
+        }
         adapter.notifyDataSetChanged()
         updateSelectionUi()
     }
@@ -899,7 +1244,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val rowCount = displayedRows.size
 
         if (hasSmsPermissions() && isDefaultSmsApp() && !isBusy) {
-            tvSubtitleMeta.text = if (groupBySender) "$rowCount threads" else "$rowCount msgs"
+            tvSubtitleMeta.text = if (groupBySender) "$rowCount threads · v2.8" else "$rowCount msgs · v2.8"
         }
 
         if (selCount > 0) {
@@ -981,11 +1326,11 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     companion object {
-        private const val PREFS_NAME = "sms_security_prefs"
-        private const val KEY_APP_LOCK = "key_app_lock"
         private const val KEY_AUTO_PROMPTED = "key_auto_prompted"
         private const val KEY_GROUP_SENDERS = "key_group_senders"
         private const val SHAKE_DELTA_THRESHOLD = 9.5f
         private const val SHAKE_COOLDOWN_MS = 650L
+        private const val LATEST_APK_FALLBACK_URL =
+            "https://github.com/sandeep2410/SMS/raw/apk-download/SMS-v2.8-release.apk"
     }
 }

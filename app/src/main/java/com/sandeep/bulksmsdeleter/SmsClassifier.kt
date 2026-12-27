@@ -8,14 +8,19 @@ data class SmsItem(
     val body: String,
     val dateMillis: Long,
     val category: String,
-    val type: Int = 1 // 1 = received (inbox), 2 = sent
+    val type: Int = 1, // 1 = received (inbox), 2 = sent
+    val isRead: Boolean = true,
+    val displayName: String = address
 )
 
 data class SmsRow(
     val key: String,
+    val senderKey: String,
     val representative: SmsItem,
     val ids: List<String>,
-    val isGrouped: Boolean
+    val isGrouped: Boolean,
+    val unreadCount: Int = 0,
+    val isPinned: Boolean = false
 ) {
     val count: Int get() = ids.size
 }
@@ -32,6 +37,7 @@ object SmsClassifier {
     val ALL_CATEGORIES = listOf(CAT_ALL, CAT_PROMO, CAT_OTP, CAT_BANK, CAT_PERSONAL, CAT_OTHER)
 
     private val PHONE_REGEX = Regex("^\\+?\\d{10,15}$")
+    private val OTP_CODE_REGEX = Regex("(?<!\\d)(\\d{4,8})(?!\\d)")
 
     private val OTP_KEYWORDS = listOf(
         "otp",
@@ -97,10 +103,6 @@ object SmsClassifier {
         "win rs"
     )
 
-    /**
-     * Normalizes sender IDs so "+91 98765-43210", "09876543210", and "9876543210"
-     * all group cleanly into one single conversation thread.
-     */
     fun normalizeSenderKey(address: String): String {
         val trimmed = address.trim()
         if (trimmed.isEmpty()) return "unknown"
@@ -116,7 +118,6 @@ object SmsClassifier {
     fun categorize(address: String, body: String): String {
         val text = body.lowercase(Locale.ROOT)
         val cleanAddr = address.replace(Regex("[\\s\\-()]"), "")
-
         return when {
             OTP_KEYWORDS.any { text.contains(it) } -> CAT_OTP
             BANK_KEYWORDS.any { text.contains(it) } -> CAT_BANK
@@ -124,6 +125,15 @@ object SmsClassifier {
             PHONE_REGEX.matches(cleanAddr) -> CAT_PERSONAL
             else -> CAT_OTHER
         }
+    }
+
+    /**
+     * Extracts a 4–8 digit OTP code from OTP-classified messages, or null if none found.
+     */
+    fun extractOtp(body: String): String? {
+        val lower = body.lowercase(Locale.ROOT)
+        if (OTP_KEYWORDS.none { lower.contains(it) }) return null
+        return OTP_CODE_REGEX.find(body)?.groupValues?.get(1)
     }
 
     fun buildDeleteChunks(ids: Collection<String>, chunkSize: Int = 100): List<List<String>> {
@@ -146,33 +156,60 @@ object SmsClassifier {
         val q = query.trim().lowercase(Locale.ROOT)
         if (q.isNotEmpty()) {
             val hitAddr = item.address.lowercase(Locale.ROOT).contains(q)
+            val hitName = item.displayName.lowercase(Locale.ROOT).contains(q)
             val hitBody = item.body.lowercase(Locale.ROOT).contains(q)
-            if (!hitAddr && !hitBody) return false
+            if (!hitAddr && !hitName && !hitBody) return false
         }
         return true
     }
 
-    fun groupRowsBySender(items: List<SmsItem>): List<SmsRow> {
+    fun groupRowsBySender(
+        items: List<SmsItem>,
+        pinnedKeys: Set<String> = emptySet()
+    ): List<SmsRow> {
         val buckets = linkedMapOf<String, MutableList<SmsItem>>()
         for (item in items) {
             val key = normalizeSenderKey(item.address)
             buckets.getOrPut(key) { mutableListOf() }.add(item)
         }
         return buckets.entries
-            .map { (key, list) ->
+            .map { (senderKey, list) ->
                 val newest = list.maxByOrNull { it.dateMillis } ?: list.first()
+                val unread = list.count { !it.isRead && it.type == 1 }
                 SmsRow(
-                    key = "grp:$key",
+                    key = "grp:$senderKey",
+                    senderKey = senderKey,
                     representative = newest,
                     ids = list.map { it.id },
-                    isGrouped = true
+                    isGrouped = true,
+                    unreadCount = unread,
+                    isPinned = pinnedKeys.contains(senderKey)
                 )
             }
-            .sortedByDescending { it.representative.dateMillis }
+            .sortedWith(
+                compareByDescending<SmsRow> { it.isPinned }
+                    .thenByDescending { it.representative.dateMillis }
+            )
     }
 
-    fun toFlatRows(items: List<SmsItem>): List<SmsRow> =
-        items.map { item ->
-            SmsRow(key = "msg:${item.id}", representative = item, ids = listOf(item.id), isGrouped = false)
+    fun toFlatRows(
+        items: List<SmsItem>,
+        pinnedKeys: Set<String> = emptySet()
+    ): List<SmsRow> = items
+        .map { item ->
+            val sk = normalizeSenderKey(item.address)
+            SmsRow(
+                key = "msg:${item.id}",
+                senderKey = sk,
+                representative = item,
+                ids = listOf(item.id),
+                isGrouped = false,
+                unreadCount = if (!item.isRead && item.type == 1) 1 else 0,
+                isPinned = pinnedKeys.contains(sk)
+            )
         }
+        .sortedWith(
+            compareByDescending<SmsRow> { it.isPinned }
+                .thenByDescending { it.representative.dateMillis }
+        )
 }

@@ -4,6 +4,8 @@
 -keep public class com.sandeep.bulksmsdeleter.WalkieTalkieActivity { *; }
 -keep public class com.sandeep.bulksmsdeleter.SpaceGalaxyView { *; }
 -keep public class com.sandeep.bulksmsdeleter.AppSecurity { *; }
+-keep public class com.sandeep.bulksmsdeleter.AppPrefs { *; }
+-keep public class com.sandeep.bulksmsdeleter.OtpCopyReceiver { *; }
 -keep public class com.sandeep.bulksmsdeleter.SmsReceiver { *; }
 -keep public class com.sandeep.bulksmsdeleter.MmsReceiver { *; }
 -keep public class com.sandeep.bulksmsdeleter.HeadlessSmsSendService { *; }

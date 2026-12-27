@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/chat_outer"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/gm_bg">
@@ -25,27 +26,27 @@
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingStart="6dp"
-            android:paddingEnd="8dp"
+            android:paddingEnd="6dp"
             android:paddingTop="8dp"
             android:paddingBottom="8dp">
 
             <ImageButton
                 android:id="@+id/chat_btn_back"
-                android:layout_width="44dp"
-                android:layout_height="44dp"
+                android:layout_width="42dp"
+                android:layout_height="42dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="Back"
                 android:src="@drawable/ic_back" />
 
             <TextView
                 android:id="@+id/chat_tv_avatar"
-                android:layout_width="38dp"
-                android:layout_height="38dp"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
                 android:layout_marginStart="2dp"
                 android:layout_marginEnd="10dp"
                 android:gravity="center"
                 android:text="A"
-                android:textSize="16sp"
+                android:textSize="15sp"
                 android:textStyle="bold" />
 
             <LinearLayout
@@ -74,10 +75,35 @@
                     android:textSize="11sp" />
             </LinearLayout>
 
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/chat_btn_pin"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="38dp"
+                android:minWidth="0dp"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
+                android:text="Pin"
+                android:textAllCaps="false"
+                android:textSize="12sp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/chat_btn_block"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="38dp"
+                android:minWidth="0dp"
+                android:paddingStart="6dp"
+                android:paddingEnd="6dp"
+                android:text="Block"
+                android:textAllCaps="false"
+                android:textColor="@color/gm_danger"
+                android:textSize="12sp" />
+
             <ImageButton
                 android:id="@+id/chat_btn_delete_thread"
-                android:layout_width="44dp"
-                android:layout_height="44dp"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="Delete conversation"
                 android:filterTouchesWhenObscured="true"
@@ -85,7 +111,7 @@
                 app:tint="@color/gm_danger" />
         </LinearLayout>
 
-        <!-- Recipient row (only shown when composing a brand new number) -->
+        <!-- Recipient row (only shown when composing a new message) -->
         <LinearLayout
             android:id="@+id/chat_recipient_row"
             android:layout_width="match_parent"
@@ -97,7 +123,7 @@
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingStart="16dp"
-            android:paddingEnd="16dp"
+            android:paddingEnd="8dp"
             android:visibility="gone">
 
             <TextView
@@ -115,12 +141,21 @@
                 android:layout_weight="1"
                 android:layout_marginStart="8dp"
                 android:background="@null"
-                android:hint="Phone number (e.g. +919876543210)"
+                android:hint="Phone number"
                 android:inputType="phone"
                 android:maxLines="1"
                 android:textColor="@color/gm_text_primary"
                 android:textColorHint="@color/gm_text_muted"
                 android:textSize="14sp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/chat_btn_pick_contact"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:text="Contacts"
+                android:textAllCaps="false"
+                android:textSize="12sp" />
         </LinearLayout>
 
         <!-- Bubbles List -->
@@ -135,6 +170,19 @@
             android:paddingTop="10dp"
             android:paddingBottom="10dp" />
 
+        <!-- Bottom Dual-SIM Pill (shown only when device has 2+ active SIMs) -->
+        <com.google.android.material.chip.ChipGroup
+            android:id="@+id/chat_sim_group"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp"
+            app:chipSpacingHorizontal="6dp"
+            app:selectionRequired="true"
+            app:singleLine="true"
+            app:singleSelection="true"
+            android:visibility="gone" />
+
         <!-- Bottom Reply Composer -->
         <LinearLayout
             android:id="@+id/chat_composer"
@@ -144,7 +192,7 @@
             android:orientation="horizontal"
             android:paddingStart="12dp"
             android:paddingEnd="12dp"
-            android:paddingTop="8dp"
+            android:paddingTop="6dp"
             android:paddingBottom="10dp">
 
             <EditText

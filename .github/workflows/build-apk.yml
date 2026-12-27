@@ -22,11 +22,17 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Run unit tests & build shrunk Release APK
-        run: gradle testDebugUnitTest assembleRelease
+      - name: Run unit tests & build Release APK + AAB
+        run: gradle testDebugUnitTest assembleRelease bundleRelease
 
-      - name: Upload APK artifact
+      - name: Upload Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: SMS-v2.4-shrunk-apk
+          name: SMS-v2.8-release-apk
           path: app/build/outputs/apk/release/app-release.apk
+
+      - name: Upload Release AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: SMS-v2.8-release-aab
+          path: app/build/outputs/bundle/release/app-release.aab

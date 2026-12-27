@@ -79,22 +79,25 @@ class SmsReceiver : BroadcastReceiver() {
     }
 
     private fun showIncomingNotification(context: Context, sender: String, body: String, timestamp: Long) {
+        if (AppPrefs.isBlocked(context, sender)) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
             return
         }
         try {
-            val openIntent = Intent(context, MainActivity::class.java).apply {
+            val openIntent = Intent(context, ChatActivity::class.java).apply {
+                putExtra(ChatActivity.EXTRA_ADDRESS, sender)
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             }
+            val reqCode = (timestamp % Int.MAX_VALUE).toInt()
             val pending = PendingIntent.getActivity(
                 context,
-                (timestamp % Int.MAX_VALUE).toInt(),
+                reqCode,
                 openIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            val notification = NotificationCompat.Builder(context, SMS_CHANNEL_ID)
+            val builder = NotificationCompat.Builder(context, SMS_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_sms_notif)
                 .setContentTitle(sender)
                 .setContentText(body)
@@ -102,8 +105,22 @@ class SmsReceiver : BroadcastReceiver() {
                 .setAutoCancel(true)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setContentIntent(pending)
-                .build()
-            NotificationManagerCompat.from(context).notify((timestamp % 100000).toInt(), notification)
+
+            val otp = SmsClassifier.extractOtp(body)
+            if (otp != null) {
+                val copyIntent = Intent(context, OtpCopyReceiver::class.java).apply {
+                    putExtra(OtpCopyReceiver.EXTRA_OTP_CODE, otp)
+                }
+                val copyPending = PendingIntent.getBroadcast(
+                    context,
+                    reqCode + 7,
+                    copyIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                builder.addAction(0, "Copy $otp", copyPending)
+            }
+
+            NotificationManagerCompat.from(context).notify((timestamp % 100000).toInt(), builder.build())
         } catch (_: SecurityException) {
             // Notification permission revoked
         }

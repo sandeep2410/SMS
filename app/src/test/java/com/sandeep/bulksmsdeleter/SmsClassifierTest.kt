@@ -104,4 +104,49 @@ class SmsClassifierTest {
         assertEquals(3, grouped[0].count)
         assertEquals("Third", grouped[0].representative.body)
     }
+
+    @Test
+    fun extractsOtpCodesOnlyFromOtpMessages() {
+        assertEquals("482910", SmsClassifier.extractOtp("Your OTP for login is 482910. Valid 10 min."))
+        assertEquals("123456", SmsClassifier.extractOtp("G-123456 is your Google verification code."))
+        assertEquals(null, SmsClassifier.extractOtp("Rs.500 debited from A/C 1234 via UPI."))
+        assertEquals(null, SmsClassifier.extractOtp("Meet me at 6pm."))
+    }
+
+    @Test
+    fun sortsPinnedRowsFirstAndCountsUnread() {
+        val items = listOf(
+            SmsItem("1", "+91 9876543210", "Old pinned msg", 100L, SmsClassifier.CAT_PERSONAL, type = 1, isRead = false),
+            SmsItem("2", "AD-HDFCBK", "New bank msg", 500L, SmsClassifier.CAT_BANK, type = 1, isRead = false),
+            SmsItem("3", "9876543210", "Sent reply", 200L, SmsClassifier.CAT_PERSONAL, type = 2, isRead = false),
+            SmsItem("4", "9876543210", "Second unread", 150L, SmsClassifier.CAT_PERSONAL, type = 1, isRead = false)
+        )
+        val pinned = setOf("9876543210")
+        val grouped = SmsClassifier.groupRowsBySender(items, pinned)
+        assertEquals(2, grouped.size)
+        assertTrue(grouped[0].isPinned)
+        assertEquals("9876543210", grouped[0].senderKey)
+        assertEquals(2, grouped[0].unreadCount) // only incoming type == 1 unread counted
+        assertFalse(grouped[1].isPinned)
+        assertEquals("AD-HDFCBK", grouped[1].representative.address)
+
+        val flat = SmsClassifier.toFlatRows(items, pinned)
+        assertTrue(flat[0].isPinned)
+        assertTrue(flat[1].isPinned)
+        assertTrue(flat[2].isPinned)
+        assertFalse(flat[3].isPinned)
+    }
+
+    @Test
+    fun matchesDisplayNameInSearchFilter() {
+        val item = SmsItem(
+            id = "1",
+            address = "+919876543210",
+            body = "Hello there",
+            dateMillis = 100L,
+            category = SmsClassifier.CAT_PERSONAL,
+            displayName = "Mom"
+        )
+        assertTrue(SmsClassifier.matchesFilters(item, SmsClassifier.CAT_ALL, "mom", 0, 200L))
+    }
 }

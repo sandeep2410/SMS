@@ -23,6 +23,10 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
 
+    <!-- Optional: show saved contact names and Dual-SIM selector -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+
     <application
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -72,6 +76,11 @@
             android:exported="false"
             android:label="SMS"
             android:windowSoftInputMode="adjustResize" />
+
+        <!-- One-tap Copy OTP notification action -->
+        <receiver
+            android:name=".OtpCopyReceiver"
+            android:exported="false" />
 
         <!-- Required by Android ROLE_SMS: stores incoming SMS so no messages are lost -->
         <receiver
