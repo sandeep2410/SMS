@@ -21,7 +21,7 @@ import androidx.core.content.ContextCompat
 private const val SMS_CHANNEL_ID = "incoming_sms_channel"
 
 /**
- * Receives delivered SMS when Bulk SMS is temporarily set as the default SMS app,
+ * Receives delivered SMS when SMS is temporarily set as the default SMS app,
  * inserts them into the system Inbox so NO messages or OTPs are lost, and posts a notification.
  */
 class SmsReceiver : BroadcastReceiver() {

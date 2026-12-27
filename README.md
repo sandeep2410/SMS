@@ -1,34 +1,39 @@
-# Bulk SMS (BulkSmsDeleter)
+# SMS (`BulkSmsDeleter`)
 
-A clean, Material 3 Android app to filter, preview, and bulk-delete SMS messages safely—without dropping incoming messages or OTPs while temporarily set as your default SMS app.
+A clean, Google Messages-style Android app to filter, preview, and bulk-delete SMS messages safely—without dropping incoming messages or OTPs while temporarily set as your default SMS app.
 
-## Direct APK Download (v2.2)
+## Direct APK Download (v2.3 — Latest)
 
-- **Download APK directly:** [BulkSmsDeleter-v2.2-debug.apk](https://github.com/sandeep2410/BulkSmsDeleter/raw/apk-download/BulkSmsDeleter-v2.2-debug.apk)
+- **Download APK directly:** [SMS-v2.3-debug.apk](https://github.com/sandeep2410/BulkSmsDeleter/raw/apk-download/SMS-v2.3-debug.apk)
 - **GitHub Actions Build (latest CI artifact):** [Actions → Build & Test APK](https://github.com/sandeep2410/BulkSmsDeleter/actions)
-- **Package ID:** `com.sandeep.bulksmsdeleter` · **Version:** `2.2` (`versionCode 4`) · **Android:** `8.0+` (API 26–34)
+- **App Name:** `SMS` · **Package ID:** `com.sandeep.bulksmsdeleter` · **Version:** `2.3` (`versionCode 5`) · **Android:** `8.0+` (API 26–34)
 
 ---
 
-## Install Guide & Troubleshooting ("Not Visible / App Not Installed")
+## Install Guide & Troubleshooting
 
-1. **Updating from v2.1?** Just install `BulkSmsDeleter-v2.2-debug.apk` right over it (same signing key).
+1. **Updating from v2.1 or v2.2?** Just install `SMS-v2.3-debug.apk` right over it (same signing key).
 2. **Updating from older v1.0 (`SMS`)?** Go to **Settings → Apps → SMS → Uninstall** first (earlier builds used a different debug keystore).
 3. **If Google Play Protect warns:**
    - Tap **More details → Install anyway**.
    - *(Note: No sideloaded or debug-signed APK requesting SMS permissions can programmatically bypass Play Protect warnings—only publishing via Google Play removes that warning.)*
 4. **Where to find the app after installing:**
-   - Look under **`B`** for **`Bulk SMS`** in your app drawer (it was renamed from `SMS` in v2.0).
-   - You can also confirm it is installed in **Settings → Apps → See all apps → Bulk SMS** and tap **Open**.
+   - Look under **`S`** for **`SMS`** in your app drawer (with the emerald green message bubble + red trash badge icon).
+   - You can also confirm it is installed in **Settings → Apps → See all apps → SMS** and tap **Open**.
 5. **If SMS permissions are greyed out (Android 13+ "Restricted setting"):**
-   - Inside **Bulk SMS**, tap **App Settings** → tap **⋮** (top right) → **Allow restricted settings**.
-   - Return to **Bulk SMS** and tap **Allow SMS Access**, then **Set as Default SMS App**.
+   - Inside **SMS**, tap **App Settings** → tap **⋮** (top right) → **Allow restricted settings**.
+   - Return to **SMS** and tap **Allow SMS Access**, then **Set as Default SMS App**.
 6. **Switch back to your regular SMS app anytime:**
    - Tap the **Swap (`⇄`)** icon inside the search bar to return to Google Messages, Samsung Messages, etc.
 
 ---
 
 ## All Updates & Fixes
+
+### v2.3 (App Renamed to `SMS`)
+- **Renamed app back to `SMS`** across launcher label, Settings app list, notification channel, dialogs, and in-app help.
+- **Updated default subtitle & version tag to `v2.3`**, and replaced deprecated `chipCornerRadius` setter with `shapeAppearanceModel` for a warning-free Kotlin build.
+- **Updated direct APK download link** to [`SMS-v2.3-debug.apk`](https://github.com/sandeep2410/BulkSmsDeleter/raw/apk-download/SMS-v2.3-debug.apk).
 
 ### v2.2 (Google Messages UI Redesign)
 - **Google Messages Material You palette**: Light (`#FFFFFF`, `#E9EEF6` pill, `#0B57D0` Google Blue) and Dark (`#131314`, `#282A2C` pill, `#A8C7FA` accent).

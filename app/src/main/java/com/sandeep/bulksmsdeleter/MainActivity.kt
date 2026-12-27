@@ -282,7 +282,9 @@ class MainActivity : AppCompatActivity() {
             chipBackgroundColor = ContextCompat.getColorStateList(context, R.color.chip_bg_selector)
             setTextColor(ContextCompat.getColorStateList(context, R.color.chip_text_selector))
             chipStrokeWidth = 0f
-            chipCornerRadius = 18f * resources.displayMetrics.density
+            shapeAppearanceModel = shapeAppearanceModel.toBuilder()
+                .setAllCornerSizes(18f * resources.displayMetrics.density)
+                .build()
             isCheckedIconVisible = false
             setEnsureMinTouchTargetSize(false)
             textSize = 13f
@@ -399,7 +401,7 @@ class MainActivity : AppCompatActivity() {
             }
             startActivity(intent)
         } catch (_: ActivityNotFoundException) {
-            Toast.makeText(this, "Open Android Settings → Apps → Bulk SMS", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Open Android Settings → Apps → SMS", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -420,11 +422,11 @@ class MainActivity : AppCompatActivity() {
         when {
             permOk && roleOk -> {
                 cardSetup.visibility = View.GONE
-                tvSubtitleMeta.text = if (allSms.isEmpty()) "v2.2 · Ready" else "${displayedSms.size} shown · v2.2"
+                tvSubtitleMeta.text = if (allSms.isEmpty()) "v2.3 · Ready" else "${displayedSms.size} shown · v2.3"
             }
             !permOk -> {
                 cardSetup.visibility = View.VISIBLE
-                tvSubtitleMeta.text = "v2.2 · Step 1 of 2"
+                tvSubtitleMeta.text = "v2.3 · Step 1 of 2"
                 tvSetupTitle.text = getString(R.string.setup_title)
                 tvSetupDesc.text =
                     "$permLine\n$roleLine\n\n" +
@@ -433,7 +435,7 @@ class MainActivity : AppCompatActivity() {
             }
             else -> {
                 cardSetup.visibility = View.VISIBLE
-                tvSubtitleMeta.text = "v2.2 · Step 2 of 2"
+                tvSubtitleMeta.text = "v2.3 · Step 2 of 2"
                 tvSetupTitle.text = "Set as default to delete"
                 tvSetupDesc.text =
                     "$permLine\n$roleLine\n\n" +
@@ -466,7 +468,7 @@ class MainActivity : AppCompatActivity() {
                 "• Tap any message row to select it (the avatar flips to a blue checkmark).\n" +
                     "• Long-press any message to read the full text or select all from that sender.\n" +
                     "• Use the category and age pills (>30d, >90d, >1y) to clean clutter fast.\n" +
-                    "• Incoming texts received while Bulk SMS is default are saved and notified.\n" +
+                    "• Incoming texts received while SMS is default are saved and notified.\n" +
                     "• Tap the Swap icon (⇄) inside the search bar anytime to switch back to Google Messages."
             )
             .setPositiveButton("App Settings") { _, _ -> openAppSettings() }
@@ -479,8 +481,8 @@ class MainActivity : AppCompatActivity() {
         val action = intent?.action ?: return
         if (action == Intent.ACTION_SEND || action == Intent.ACTION_SENDTO) {
             MaterialAlertDialogBuilder(this)
-                .setTitle("Bulk SMS")
-                .setMessage("Bulk SMS is built for cleaning and deleting messages. To compose a new SMS, switch back to your main messaging app.")
+                .setTitle("SMS")
+                .setMessage("SMS is built for cleaning and deleting messages. To compose a new SMS, switch back to your main messaging app.")
                 .setPositiveButton("Switch Default App") { _, _ -> openDefaultAppsSettings() }
                 .setNegativeButton("Stay Here", null)
                 .show()
@@ -665,7 +667,7 @@ class MainActivity : AppCompatActivity() {
         if (!isDefaultSmsApp()) {
             MaterialAlertDialogBuilder(this)
                 .setTitle("Set as Default SMS App")
-                .setMessage("Android requires Bulk SMS to be temporarily set as default to delete messages. You can switch back right after.")
+                .setMessage("Android requires SMS to be temporarily set as default to delete messages. You can switch back right after.")
                 .setPositiveButton("Set Default") { _, _ -> requestDefaultSmsRole() }
                 .setNegativeButton("Cancel", null)
                 .show()
