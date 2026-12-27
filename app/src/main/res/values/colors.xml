@@ -1,31 +1,38 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="brand_primary">#0B6E4F</color>
-    <color name="brand_on_primary">#FFFFFF</color>
-    <color name="brand_primary_container">#D5F2E6</color>
-    <color name="brand_on_primary_container">#063D2B</color>
+    <!-- Google Messages Material You Light Palette -->
+    <color name="gm_primary">#0B57D0</color>
+    <color name="gm_on_primary">#FFFFFF</color>
+    <color name="gm_primary_container">#D3E3FD</color>
+    <color name="gm_on_primary_container">#041E49</color>
 
-    <color name="surface_bg">#F6F8F7</color>
-    <color name="surface_card">#FFFFFF</color>
-    <color name="surface_selected">#E3F3EC</color>
-    <color name="outline_subtle">#DCE3DF</color>
-    <color name="outline_selected">#0B6E4F</color>
+    <color name="gm_bg">#FFFFFF</color>
+    <color name="gm_surface_pill">#E9EEF6</color>
+    <color name="gm_surface_card">#F0F4F9</color>
+    <color name="gm_row_selected">#EAF1FB</color>
+    <color name="gm_divider">#F1F3F4</color>
+    <color name="gm_outline">#C4C7C5</color>
 
-    <color name="text_primary">#141C18</color>
-    <color name="text_secondary">#526159</color>
-    <color name="text_muted">#74837B</color>
+    <color name="gm_text_primary">#1F1F1F</color>
+    <color name="gm_text_secondary">#444746</color>
+    <color name="gm_text_muted">#747775</color>
 
-    <color name="danger">#C62828</color>
-    <color name="danger_bg">#FDECEC</color>
+    <color name="gm_danger">#B3261E</color>
+    <color name="gm_danger_container">#F9DEDC</color>
+    <color name="gm_on_danger">#FFFFFF</color>
 
-    <color name="cat_otp">#B45309</color>
-    <color name="cat_otp_bg">#FEF3C7</color>
-    <color name="cat_bank">#047857</color>
-    <color name="cat_bank_bg">#D1FAE5</color>
-    <color name="cat_promo">#6D28D9</color>
-    <color name="cat_promo_bg">#EDE9FE</color>
-    <color name="cat_personal">#0369A1</color>
-    <color name="cat_personal_bg">#E0F2FE</color>
-    <color name="cat_other">#475569</color>
-    <color name="cat_other_bg">#E2E8F0</color>
+    <color name="gm_status_ok">#146C2E</color>
+    <color name="gm_status_warn">#B06000</color>
+
+    <!-- Category badge subtle tints -->
+    <color name="cat_otp">#B06000</color>
+    <color name="cat_otp_bg">#FEF7E0</color>
+    <color name="cat_bank">#137333</color>
+    <color name="cat_bank_bg">#E6F4EA</color>
+    <color name="cat_promo">#7627BB</color>
+    <color name="cat_promo_bg">#F3E8FD</color>
+    <color name="cat_personal">#0B57D0</color>
+    <color name="cat_personal_bg">#E8F0FE</color>
+    <color name="cat_other">#444746</color>
+    <color name="cat_other_bg">#F1F3F4</color>
 </resources>

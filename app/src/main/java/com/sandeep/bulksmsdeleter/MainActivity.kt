@@ -5,6 +5,7 @@ import android.app.role.RoleManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -13,25 +14,29 @@ import android.provider.Telephony
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.View
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.google.android.material.textfield.TextInputEditText
+import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -40,23 +45,33 @@ import java.util.concurrent.Executors
 
 class MainActivity : AppCompatActivity() {
 
-    private lateinit var toolbar: MaterialToolbar
+    private lateinit var topContainer: FrameLayout
+    private lateinit var headerSearch: LinearLayout
+    private lateinit var headerSelection: LinearLayout
+    private lateinit var etSearch: EditText
+    private lateinit var btnClearSearch: ImageButton
+    private lateinit var btnRefresh: ImageButton
+    private lateinit var btnSwitchDefault: ImageButton
+    private lateinit var btnHelp: ImageButton
+    private lateinit var btnSelClose: ImageButton
+    private lateinit var tvSelCount: TextView
+    private lateinit var btnSelAll: ImageButton
+    private lateinit var btnSelDelete: ImageButton
+    private lateinit var tvSubtitleMeta: TextView
+
     private lateinit var cardSetup: MaterialCardView
     private lateinit var tvSetupTitle: TextView
     private lateinit var tvSetupDesc: TextView
     private lateinit var btnSetupPrimary: MaterialButton
     private lateinit var btnSetupSettings: MaterialButton
-    private lateinit var etSearch: TextInputEditText
+
     private lateinit var chipGroupCategory: ChipGroup
     private lateinit var chipGroupAge: ChipGroup
     private lateinit var recyclerSms: RecyclerView
     private lateinit var layoutLoading: LinearLayout
     private lateinit var tvLoading: TextView
     private lateinit var tvEmpty: TextView
-    private lateinit var tvSelectedCount: TextView
-    private lateinit var tvShownCount: TextView
-    private lateinit var btnSelectAll: MaterialButton
-    private lateinit var btnDelete: MaterialButton
+    private lateinit var fabAction: ExtendedFloatingActionButton
 
     private lateinit var adapter: SmsAdapter
     private val ioExecutor: ExecutorService = Executors.newSingleThreadExecutor()
@@ -74,10 +89,10 @@ class MainActivity : AppCompatActivity() {
 
     private val ageOptions = listOf(
         0 to "Any time",
-        7 to "> 7 days",
-        30 to "> 30 days",
-        90 to "> 90 days",
-        365 to "> 1 year"
+        7 to "> 7d",
+        30 to "> 30d",
+        90 to "> 90d",
+        365 to "> 1y"
     )
 
     private val permissionLauncher =
@@ -98,7 +113,7 @@ class MainActivity : AppCompatActivity() {
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
             updateSetupCard()
             if (isDefaultSmsApp()) {
-                Toast.makeText(this, "Default SMS enabled — you can now delete messages", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Default SMS enabled — ready to delete", Toast.LENGTH_SHORT).show()
                 if (hasSmsPermissions() && allSms.isEmpty()) {
                     loadSmsMessages()
                 }
@@ -114,12 +129,13 @@ class MainActivity : AppCompatActivity() {
 
         bindViews()
         applyWindowInsets()
-        setupToolbar()
+        setupHeaderActions()
         setupList()
         setupSearch()
         setupAgeChips()
         setupCategoryChips()
         setupButtons()
+        setupBackHandling()
 
         handleIncomingSendIntent(intent)
 
@@ -159,65 +175,80 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun bindViews() {
-        toolbar = findViewById(R.id.toolbar)
+        topContainer = findViewById(R.id.top_container)
+        headerSearch = findViewById(R.id.header_search)
+        headerSelection = findViewById(R.id.header_selection)
+        etSearch = findViewById(R.id.et_search)
+        btnClearSearch = findViewById(R.id.btn_clear_search)
+        btnRefresh = findViewById(R.id.btn_refresh)
+        btnSwitchDefault = findViewById(R.id.btn_switch_default)
+        btnHelp = findViewById(R.id.btn_help)
+        btnSelClose = findViewById(R.id.btn_sel_close)
+        tvSelCount = findViewById(R.id.tv_sel_count)
+        btnSelAll = findViewById(R.id.btn_sel_all)
+        btnSelDelete = findViewById(R.id.btn_sel_delete)
+        tvSubtitleMeta = findViewById(R.id.tv_subtitle_meta)
+
         cardSetup = findViewById(R.id.card_setup)
         tvSetupTitle = findViewById(R.id.tv_setup_title)
         tvSetupDesc = findViewById(R.id.tv_setup_desc)
         btnSetupPrimary = findViewById(R.id.btn_setup_primary)
         btnSetupSettings = findViewById(R.id.btn_setup_settings)
-        etSearch = findViewById(R.id.et_search)
+
         chipGroupCategory = findViewById(R.id.chip_group_category)
         chipGroupAge = findViewById(R.id.chip_group_age)
         recyclerSms = findViewById(R.id.recycler_sms)
         layoutLoading = findViewById(R.id.layout_loading)
         tvLoading = findViewById(R.id.tv_loading)
         tvEmpty = findViewById(R.id.tv_empty)
-        tvSelectedCount = findViewById(R.id.tv_selected_count)
-        tvShownCount = findViewById(R.id.tv_shown_count)
-        btnSelectAll = findViewById(R.id.btn_select_all)
-        btnDelete = findViewById(R.id.btn_delete)
+        fabAction = findViewById(R.id.fab_action)
     }
 
     private fun applyWindowInsets() {
-        val bottomBar = findViewById<LinearLayout>(R.id.bottom_bar)
-        val root = findViewById<LinearLayout>(R.id.root_layout)
-        val typedValue = android.util.TypedValue()
-        val actionBarHeight = if (theme.resolveAttribute(android.R.attr.actionBarSize, typedValue, true)) {
-            android.util.TypedValue.complexToDimensionPixelSize(typedValue.data, resources.displayMetrics)
-        } else {
-            (56 * resources.displayMetrics.density).toInt()
-        }
-        val baseBottom = (10 * resources.displayMetrics.density).toInt()
+        val root = findViewById<FrameLayout>(R.id.root_layout)
+        val baseFabMargin = (20 * resources.displayMetrics.density).toInt()
+        val baseListBottom = (96 * resources.displayMetrics.density).toInt()
 
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
             val sysBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            toolbar.layoutParams = toolbar.layoutParams.apply {
-                height = actionBarHeight + sysBars.top
+            topContainer.updatePadding(top = sysBars.top)
+            recyclerSms.updatePadding(bottom = baseListBottom + sysBars.bottom)
+            fabAction.updateLayoutParams<FrameLayout.LayoutParams> {
+                bottomMargin = baseFabMargin + sysBars.bottom
             }
-            toolbar.updatePadding(top = sysBars.top)
-            bottomBar.updatePadding(bottom = baseBottom + sysBars.bottom)
             insets
         }
     }
 
-    private fun setupToolbar() {
-        toolbar.setOnMenuItemClickListener { item ->
-            when (item.itemId) {
-                R.id.action_refresh -> {
-                    if (hasSmsPermissions()) loadSmsMessages() else requestSmsPermissions()
-                    true
-                }
-                R.id.action_switch_default -> {
-                    openDefaultAppsSettings()
-                    true
-                }
-                R.id.action_help -> {
-                    showHelpDialog()
-                    true
-                }
-                else -> false
-            }
+    private fun setupHeaderActions() {
+        btnRefresh.setOnClickListener {
+            if (hasSmsPermissions()) loadSmsMessages() else requestSmsPermissions()
         }
+        btnSwitchDefault.setOnClickListener { openDefaultAppsSettings() }
+        btnHelp.setOnClickListener { showHelpDialog() }
+
+        btnSelClose.setOnClickListener {
+            selectedIds.clear()
+            adapter.notifyDataSetChanged()
+            updateSelectionUi()
+        }
+        btnSelAll.setOnClickListener { toggleSelectAll() }
+        btnSelDelete.setOnClickListener { confirmDelete() }
+    }
+
+    private fun setupBackHandling() {
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (selectedIds.isNotEmpty()) {
+                    selectedIds.clear()
+                    adapter.notifyDataSetChanged()
+                    updateSelectionUi()
+                } else {
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
+                }
+            }
+        })
     }
 
     private fun setupList() {
@@ -231,32 +262,43 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupSearch() {
+        btnClearSearch.setOnClickListener { etSearch.text?.clear() }
         etSearch.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                btnClearSearch.visibility = if (s.isNullOrEmpty()) View.GONE else View.VISIBLE
                 applyFilters()
             }
             override fun afterTextChanged(s: Editable?) {}
         })
     }
 
+    private fun makePillChip(label: String, checked: Boolean, onClick: () -> Unit): Chip {
+        return Chip(this, null, com.google.android.material.R.attr.chipStyle).apply {
+            id = View.generateViewId()
+            text = label
+            isCheckable = true
+            isChecked = checked
+            chipBackgroundColor = ContextCompat.getColorStateList(context, R.color.chip_bg_selector)
+            setTextColor(ContextCompat.getColorStateList(context, R.color.chip_text_selector))
+            chipStrokeWidth = 0f
+            chipCornerRadius = 18f * resources.displayMetrics.density
+            isCheckedIconVisible = false
+            setEnsureMinTouchTargetSize(false)
+            textSize = 13f
+            setOnClickListener { onClick() }
+        }
+    }
+
     private fun setupCategoryChips() {
-        chipGroupCategory.setOnCheckedStateChangeListener(null)
         chipGroupCategory.removeAllViews()
         SmsClassifier.ALL_CATEGORIES.forEach { cat ->
             val count = if (cat == SmsClassifier.CAT_ALL) allSms.size else allSms.count { it.category == cat }
-            val labelText = cat.lowercase(Locale.ROOT).replaceFirstChar { it.uppercase() }
-            val chip = Chip(this).apply {
-                id = View.generateViewId()
-                text = if (allSms.isEmpty()) labelText else "$labelText ($count)"
-                isCheckable = true
-                isChecked = cat == activeCategory
-                tag = cat
-                setEnsureMinTouchTargetSize(false)
-                setOnClickListener {
-                    activeCategory = cat
-                    applyFilters()
-                }
+            val nice = cat.lowercase(Locale.ROOT).replaceFirstChar { it.uppercase() }
+            val text = if (allSms.isEmpty()) nice else "$nice $count"
+            val chip = makePillChip(text, cat == activeCategory) {
+                activeCategory = cat
+                applyFilters()
             }
             chipGroupCategory.addView(chip)
         }
@@ -265,16 +307,9 @@ class MainActivity : AppCompatActivity() {
     private fun setupAgeChips() {
         chipGroupAge.removeAllViews()
         ageOptions.forEach { (days, label) ->
-            val chip = Chip(this).apply {
-                id = View.generateViewId()
-                text = label
-                isCheckable = true
-                isChecked = days == activeMinAgeDays
-                setEnsureMinTouchTargetSize(false)
-                setOnClickListener {
-                    activeMinAgeDays = days
-                    applyFilters()
-                }
+            val chip = makePillChip(label, days == activeMinAgeDays) {
+                activeMinAgeDays = days
+                applyFilters()
             }
             chipGroupAge.addView(chip)
         }
@@ -282,15 +317,17 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupButtons() {
         btnSetupPrimary.setOnClickListener {
-            if (!hasSmsPermissions()) {
-                requestSmsPermissions()
-            } else {
-                requestDefaultSmsRole()
-            }
+            if (!hasSmsPermissions()) requestSmsPermissions() else requestDefaultSmsRole()
         }
         btnSetupSettings.setOnClickListener { openAppSettings() }
-        btnSelectAll.setOnClickListener { toggleSelectAll() }
-        btnDelete.setOnClickListener { confirmDelete() }
+
+        fabAction.setOnClickListener {
+            if (selectedIds.isNotEmpty()) {
+                confirmDelete()
+            } else {
+                toggleSelectAll()
+            }
+        }
     }
 
     private fun requiredSmsPermissions(): Array<String> {
@@ -383,13 +420,11 @@ class MainActivity : AppCompatActivity() {
         when {
             permOk && roleOk -> {
                 cardSetup.visibility = View.GONE
-                if (allSms.isEmpty()) {
-                    toolbar.subtitle = "v2.1 · Ready"
-                }
+                tvSubtitleMeta.text = if (allSms.isEmpty()) "v2.2 · Ready" else "${displayedSms.size} shown · v2.2"
             }
             !permOk -> {
                 cardSetup.visibility = View.VISIBLE
-                toolbar.subtitle = "v2.1 · Setup step 1 of 2"
+                tvSubtitleMeta.text = "v2.2 · Step 1 of 2"
                 tvSetupTitle.text = getString(R.string.setup_title)
                 tvSetupDesc.text =
                     "$permLine\n$roleLine\n\n" +
@@ -398,11 +433,11 @@ class MainActivity : AppCompatActivity() {
             }
             else -> {
                 cardSetup.visibility = View.VISIBLE
-                toolbar.subtitle = "v2.1 · Setup step 2 of 2"
-                tvSetupTitle.text = "One step left to enable deletion"
+                tvSubtitleMeta.text = "v2.2 · Step 2 of 2"
+                tvSetupTitle.text = "Set as default to delete"
                 tvSetupDesc.text =
                     "$permLine\n$roleLine\n\n" +
-                        "Android only allows the default SMS app to permanently delete messages. Set Bulk SMS as default while cleaning, then switch back anytime using the swap icon (⇄) above."
+                        "Android requires default SMS status to delete messages. Switch back anytime using the swap icon (⇄) in the search bar."
                 btnSetupPrimary.text = getString(R.string.btn_set_default)
             }
         }
@@ -413,7 +448,7 @@ class MainActivity : AppCompatActivity() {
             .setTitle("SMS Permission Needed")
             .setMessage(
                 "To read and delete messages, Android needs SMS permission.\n\n" +
-                    "If Android blocks it as a \"Restricted setting\" (common for sideloaded APKs on Android 13+):\n" +
+                    "If blocked as a \"Restricted setting\" (Android 13+ sideloaded APKs):\n" +
                     "1. Tap App Settings below\n" +
                     "2. Tap the 3 dots (⋮) in the top-right\n" +
                     "3. Choose \"Allow restricted settings\"\n" +
@@ -428,13 +463,11 @@ class MainActivity : AppCompatActivity() {
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.help_title)
             .setMessage(
-                "1. Grant SMS Access so Bulk SMS can read your inbox.\n" +
-                    "2. Set as Default SMS App so Android lets this app delete messages.\n" +
-                    "   • Incoming texts received while default are still saved and notified.\n" +
-                    "3. Filter by category (Promo, OTP, Bank, Personal, Other), age (>30 days, >1 year), or search keyword.\n" +
-                    "4. Long-press any message to read the full text or select all from that sender.\n" +
-                    "5. Tap the Swap icon (⇄) in the top bar anytime to switch back to Google Messages or Samsung Messages.\n\n" +
-                    "Note: On sideloaded APKs, Android Play Protect warns whenever an app requests SMS access. Use App Settings → ⋮ → Allow restricted settings if toggles are locked."
+                "• Tap any message row to select it (the avatar flips to a blue checkmark).\n" +
+                    "• Long-press any message to read the full text or select all from that sender.\n" +
+                    "• Use the category and age pills (>30d, >90d, >1y) to clean clutter fast.\n" +
+                    "• Incoming texts received while Bulk SMS is default are saved and notified.\n" +
+                    "• Tap the Swap icon (⇄) inside the search bar anytime to switch back to Google Messages."
             )
             .setPositiveButton("App Settings") { _, _ -> openAppSettings() }
             .setNeutralButton("Switch Default") { _, _ -> openDefaultAppsSettings() }
@@ -446,10 +479,8 @@ class MainActivity : AppCompatActivity() {
         val action = intent?.action ?: return
         if (action == Intent.ACTION_SEND || action == Intent.ACTION_SENDTO) {
             MaterialAlertDialogBuilder(this)
-                .setTitle("Bulk SMS Manager")
-                .setMessage(
-                    "Bulk SMS is built for cleaning and deleting messages. To compose a new SMS, switch back to your main messaging app."
-                )
+                .setTitle("Bulk SMS")
+                .setMessage("Bulk SMS is built for cleaning and deleting messages. To compose a new SMS, switch back to your main messaging app.")
                 .setPositiveButton("Switch Default App") { _, _ -> openDefaultAppsSettings() }
                 .setNegativeButton("Stay Here", null)
                 .show()
@@ -463,11 +494,11 @@ class MainActivity : AppCompatActivity() {
         if (busy) {
             tvEmpty.visibility = View.GONE
             recyclerSms.visibility = View.INVISIBLE
+            fabAction.hide()
         } else {
             recyclerSms.visibility = View.VISIBLE
+            updateSelectionUi()
         }
-        btnDelete.isEnabled = !busy && selectedIds.isNotEmpty()
-        btnSelectAll.isEnabled = !busy && displayedSms.isNotEmpty()
     }
 
     private fun loadSmsMessages() {
@@ -477,9 +508,8 @@ class MainActivity : AppCompatActivity() {
         }
         setBusy(true, "Loading messages…")
         ioExecutor.execute {
-            val loaded: List<SmsItem>
             var error: String? = null
-            loaded = try {
+            val loaded = try {
                 SmsRepository.loadMessages(contentResolver)
             } catch (e: SecurityException) {
                 error = "Allow SMS access in App Settings to load messages."
@@ -494,10 +524,10 @@ class MainActivity : AppCompatActivity() {
                 allSms = loaded
                 val validIds = loaded.mapTo(HashSet()) { it.id }
                 selectedIds.retainAll(validIds)
-                toolbar.subtitle = "${loaded.size} message${if (loaded.size == 1) "" else "s"}"
                 setupCategoryChips()
                 setBusy(false)
                 applyFilters()
+                updateSetupCard()
                 if (error != null) {
                     Toast.makeText(this, error, Toast.LENGTH_LONG).show()
                 }
@@ -566,22 +596,57 @@ class MainActivity : AppCompatActivity() {
     private fun updateSelectionUi() {
         val selCount = selectedIds.size
         val shownCount = displayedSms.size
-        tvSelectedCount.text = "$selCount selected"
-        tvShownCount.text = "$shownCount message${if (shownCount == 1) "" else "s"} shown"
-        val allShownSelected = shownCount > 0 && displayedSms.all { selectedIds.contains(it.id) }
-        btnSelectAll.text = getString(if (allShownSelected) R.string.btn_clear_sel else R.string.btn_select_all)
-        btnSelectAll.isEnabled = !isBusy && shownCount > 0
-        btnDelete.isEnabled = !isBusy && selCount > 0
-        btnDelete.text = if (selCount > 0) "Delete ($selCount)" else getString(R.string.btn_delete)
+
+        if (hasSmsPermissions() && isDefaultSmsApp() && !isBusy) {
+            tvSubtitleMeta.text = if (shownCount == allSms.size) {
+                "$shownCount message${if (shownCount == 1) "" else "s"}"
+            } else {
+                "$shownCount of ${allSms.size}"
+            }
+        }
+
+        // Toggle Google Messages contextual top bar
+        if (selCount > 0) {
+            headerSearch.visibility = View.GONE
+            headerSelection.visibility = View.VISIBLE
+            tvSelCount.text = "$selCount selected"
+            if (!isBusy) {
+                fabAction.show()
+                fabAction.text = "Delete ($selCount)"
+                fabAction.setIconResource(R.drawable.ic_delete)
+                fabAction.backgroundTintList = ColorStateList.valueOf(
+                    ContextCompat.getColor(this, R.color.gm_danger_container)
+                )
+                fabAction.setTextColor(ContextCompat.getColor(this, R.color.gm_danger))
+                fabAction.iconTint = ColorStateList.valueOf(
+                    ContextCompat.getColor(this, R.color.gm_danger)
+                )
+            }
+        } else {
+            headerSelection.visibility = View.GONE
+            headerSearch.visibility = View.VISIBLE
+            if (!isBusy && shownCount > 0) {
+                fabAction.show()
+                fabAction.text = "Select all"
+                fabAction.setIconResource(R.drawable.ic_select_all)
+                fabAction.backgroundTintList = ColorStateList.valueOf(
+                    ContextCompat.getColor(this, R.color.gm_primary_container)
+                )
+                fabAction.setTextColor(ContextCompat.getColor(this, R.color.gm_on_primary_container))
+                fabAction.iconTint = ColorStateList.valueOf(
+                    ContextCompat.getColor(this, R.color.gm_on_primary_container)
+                )
+            } else {
+                fabAction.hide()
+            }
+        }
     }
 
     private fun showMessageDetail(item: SmsItem) {
         val senderCount = allSms.count { it.address.equals(item.address, ignoreCase = true) }
         MaterialAlertDialogBuilder(this)
             .setTitle(item.address)
-            .setMessage(
-                "${fullFmt.format(Date(item.dateMillis))}  •  ${item.category}\n\n${item.body}"
-            )
+            .setMessage("${fullFmt.format(Date(item.dateMillis))}  •  ${item.category}\n\n${item.body}")
             .setPositiveButton("Select sender ($senderCount)") { _, _ ->
                 allSms.filter { it.address.equals(item.address, ignoreCase = true) }
                     .forEach { selectedIds.add(it.id) }
@@ -599,10 +664,8 @@ class MainActivity : AppCompatActivity() {
         }
         if (!isDefaultSmsApp()) {
             MaterialAlertDialogBuilder(this)
-                .setTitle("Set as Default SMS App First")
-                .setMessage(
-                    "Android blocks deleting messages unless this app is temporarily set as your default SMS app. You can switch back right after."
-                )
+                .setTitle("Set as Default SMS App")
+                .setMessage("Android requires Bulk SMS to be temporarily set as default to delete messages. You can switch back right after.")
                 .setPositiveButton("Set Default") { _, _ -> requestDefaultSmsRole() }
                 .setNegativeButton("Cancel", null)
                 .show()
@@ -613,7 +676,7 @@ class MainActivity : AppCompatActivity() {
 
         MaterialAlertDialogBuilder(this)
             .setTitle("Delete $count message${if (count == 1) "" else "s"}?")
-            .setMessage("This permanently removes the selected SMS messages from your device and cannot be undone.")
+            .setMessage("This permanently removes the selected SMS messages and cannot be undone.")
             .setPositiveButton("Delete") { _, _ -> performDelete(selectedIds.toList()) }
             .setNegativeButton("Cancel", null)
             .show()
@@ -634,7 +697,7 @@ class MainActivity : AppCompatActivity() {
                 val msg = when {
                     result.failedCount == 0 -> "Deleted ${result.deletedCount} message${if (result.deletedCount == 1) "" else "s"}"
                     result.lastError != null -> "Deleted ${result.deletedCount}, failed ${result.failedCount}: ${result.lastError}"
-                    else -> "Deleted ${result.deletedCount} (${result.failedCount} already removed or blocked)"
+                    else -> "Deleted ${result.deletedCount} (${result.failedCount} skipped)"
                 }
                 Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
                 selectedIds.clear()
