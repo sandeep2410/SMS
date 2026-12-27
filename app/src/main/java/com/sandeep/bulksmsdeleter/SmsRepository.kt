@@ -232,7 +232,7 @@ object SmsRepository {
         }
         return JSONObject().apply {
             put("app", "SMS")
-            put("version", "2.8")
+            put("version", "2.9")
             put("exportedAt", System.currentTimeMillis())
             put("count", items.size)
             put("messages", arr)

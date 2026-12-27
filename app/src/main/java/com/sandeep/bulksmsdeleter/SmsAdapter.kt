@@ -55,7 +55,8 @@ class SmsAdapter(
         val ctx = holder.itemView.context
         val density = ctx.resources.displayMetrics.density
         val selected = isRowSelectedProvider(row)
-        val isLight = themeMode == AppPrefs.THEME_LIGHT
+        val isLight = AppPrefs.isLightTheme(themeMode)
+        val isCosmic = AppPrefs.isCosmicTheme(themeMode)
         val hasUnread = row.unreadCount > 0
 
         val baseTitle = item.displayName.ifBlank { item.address }
@@ -64,7 +65,7 @@ class SmsAdapter(
             row.isGrouped && row.count > 1 -> "$pinPrefix$baseTitle (${row.count})"
             else -> "$pinPrefix$baseTitle"
         }
-        holder.tvSender.setTextColor(Color.parseColor(if (isLight) "#142026" else "#F1F6FF"))
+        holder.tvSender.setTextColor(Color.parseColor(if (isLight) "#142026" else "#F5F8FF"))
         holder.tvSender.setTypeface(null, Typeface.BOLD)
 
         holder.tvBody.text = item.body.replace("\n", " ").trim().ifEmpty { "(Empty message)" }
@@ -74,44 +75,63 @@ class SmsAdapter(
                     isLight && hasUnread -> "#142026"
                     isLight -> "#4D6068"
                     hasUnread -> "#FFFFFF"
-                    else -> "#C2D1EE"
+                    else -> "#C4CEE0"
                 }
             )
         )
         holder.tvBody.setTypeface(null, if (hasUnread) Typeface.BOLD else Typeface.NORMAL)
 
+        val accentHex = when (themeMode) {
+            AppPrefs.THEME_AURORA -> "#34D399"
+            AppPrefs.THEME_CRIMSON -> "#FB7185"
+            AppPrefs.THEME_OCEAN -> "#22D3EE"
+            AppPrefs.THEME_GOLD -> "#FBBF24"
+            AppPrefs.THEME_NEBULA -> "#A78BFA"
+            AppPrefs.THEME_LIGHT -> "#0F5C6E"
+            else -> "#7DD3FC"
+        }
+
         holder.tvDate.text = formatDate(item.dateMillis)
         holder.tvDate.setTextColor(
             Color.parseColor(
                 when {
-                    hasUnread && isLight -> "#0F5C6E"
-                    hasUnread -> "#67C8FF"
+                    hasUnread -> accentHex
                     isLight -> "#6C7D84"
-                    else -> "#8DA1CA"
+                    else -> "#8A95A8"
                 }
             )
         )
 
         val cardBg = when {
             selected && isLight -> Color.parseColor("#D4ECF1")
-            selected -> ContextCompat.getColor(ctx, R.color.gm_row_selected)
+            selected && themeMode == AppPrefs.THEME_GALAXY -> Color.parseColor("#D9162033")
+            selected -> Color.parseColor("#CC1B2438")
             isLight -> Color.WHITE
-            themeMode == AppPrefs.THEME_DARK -> Color.parseColor("#181D21")
-            else -> ContextCompat.getColor(ctx, R.color.gm_surface_card)
+            themeMode == AppPrefs.THEME_GALAXY -> Color.parseColor("#9E0A0A0F")
+            themeMode == AppPrefs.THEME_AURORA -> Color.parseColor("#9E061614")
+            themeMode == AppPrefs.THEME_CRIMSON -> Color.parseColor("#9E1A070F")
+            themeMode == AppPrefs.THEME_OCEAN -> Color.parseColor("#9E051526")
+            themeMode == AppPrefs.THEME_GOLD -> Color.parseColor("#9E120E05")
+            themeMode == AppPrefs.THEME_NEBULA -> Color.parseColor("#A80F1430")
+            else -> Color.parseColor("#14191D")
         }
         val strokeColor = when {
-            selected && isLight -> Color.parseColor("#0F5C6E")
-            selected -> ContextCompat.getColor(ctx, R.color.gm_halo_gold)
+            selected -> Color.parseColor(if (isLight) "#0F5C6E" else accentHex)
             isLight -> Color.parseColor("#DDE6E9")
-            themeMode == AppPrefs.THEME_DARK -> Color.parseColor("#2A333A")
-            else -> ContextCompat.getColor(ctx, R.color.gm_outline)
+            themeMode == AppPrefs.THEME_GALAXY -> Color.parseColor("#33FFFFFF")
+            themeMode == AppPrefs.THEME_AURORA -> Color.parseColor("#4034D399")
+            themeMode == AppPrefs.THEME_CRIMSON -> Color.parseColor("#40FB7185")
+            themeMode == AppPrefs.THEME_OCEAN -> Color.parseColor("#4022D3EE")
+            themeMode == AppPrefs.THEME_GOLD -> Color.parseColor("#40FBBF24")
+            themeMode == AppPrefs.THEME_NEBULA -> Color.parseColor("#407DD3FC")
+            else -> Color.parseColor("#2A333A")
         }
 
         if (selected) {
             holder.tvAvatar.text = ""
             holder.tvAvatar.background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(Color.parseColor(if (isLight) "#0F5C6E" else "#67C8FF"))
+                setColor(Color.parseColor(accentHex))
             }
             holder.ivCheck.visibility = View.VISIBLE
             holder.rowLayout.background = GradientDrawable().apply {
@@ -143,10 +163,10 @@ class SmsAdapter(
             hasUnread -> {
                 holder.tvCategory.visibility = View.VISIBLE
                 holder.tvCategory.text = "${row.unreadCount} new"
-                holder.tvCategory.setTextColor(Color.parseColor(if (isLight) "#FFFFFF" else "#071836"))
+                holder.tvCategory.setTextColor(Color.parseColor(if (isLight) "#FFFFFF" else "#050A12"))
                 holder.tvCategory.background = GradientDrawable().apply {
                     cornerRadius = 10f * density
-                    setColor(Color.parseColor(if (isLight) "#0F5C6E" else "#67C8FF"))
+                    setColor(Color.parseColor(accentHex))
                 }
                 holder.tvCategory.setOnClickListener(null)
             }
@@ -163,10 +183,10 @@ class SmsAdapter(
             row.isGrouped && row.count > 1 -> {
                 holder.tvCategory.visibility = View.VISIBLE
                 holder.tvCategory.text = "${row.count} msgs"
-                holder.tvCategory.setTextColor(Color.parseColor(if (isLight) "#07303A" else "#E0F2FE"))
+                holder.tvCategory.setTextColor(Color.parseColor(if (isLight) "#07303A" else "#E2E8F0"))
                 holder.tvCategory.background = GradientDrawable().apply {
                     cornerRadius = 10f * density
-                    setColor(Color.parseColor(if (isLight) "#E0F0F4" else "#253A6E"))
+                    setColor(Color.parseColor(if (isLight) "#E0F0F4" else "#26FFFFFF"))
                 }
                 holder.tvCategory.setOnClickListener(null)
             }
@@ -187,7 +207,7 @@ class SmsAdapter(
             }
         }
 
-        if (themeMode != AppPrefs.THEME_GALAXY) {
+        if (!isCosmic) {
             holder.rowLayout.translationX = 0f
             holder.rowLayout.translationY = 0f
             holder.rowLayout.rotation = 0f

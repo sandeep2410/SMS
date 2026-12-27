@@ -4,7 +4,7 @@
     android:id="@+id/root_layout"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/gm_bg">
+    android:background="#000000">
 
     <!-- Animated Space Galaxy Backdrop -->
     <com.sandeep.bulksmsdeleter.SpaceGalaxyView
@@ -161,8 +161,9 @@
             </LinearLayout>
         </FrameLayout>
 
-        <!-- Clean Title Strip with Compact Side Filters Button -->
+        <!-- Clean Title Strip with Compact Side Filters Button (swipe here or background to switch theme) -->
         <LinearLayout
+            android:id="@+id/title_strip"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
@@ -190,7 +191,7 @@
                 android:ellipsize="end"
                 android:gravity="end"
                 android:maxLines="1"
-                android:text="v2.8"
+                android:text="v2.9"
                 android:textColor="@color/gm_text_muted"
                 android:textSize="12sp" />
 
@@ -475,4 +476,21 @@
         app:elevation="5dp"
         app:icon="@drawable/ic_add"
         app:iconTint="@color/gm_on_primary_container" />
+    <!-- Floating Theme Indicator Pill (shows briefly when swiping background) -->
+    <TextView
+        android:id="@+id/tv_theme_toast"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|center_horizontal"
+        android:layout_marginTop="118dp"
+        android:alpha="0"
+        android:elevation="8dp"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:paddingTop="7dp"
+        android:paddingBottom="7dp"
+        android:textColor="#FFFFFF"
+        android:textSize="12.5sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
 </FrameLayout>

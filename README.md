@@ -2,29 +2,34 @@
 
 An independent, privacy-first Android app for categorizing, grouping, swiping to delete, and bulk-deleting SMS messages—plus an offline **AES-256-GCM encrypted Walkie-Talkie** for nearby phones running the same app on Wi-Fi or mobile hotspot.
 
-## Direct APK Download (v2.8 — Latest, Signed Release, API 35)
+## Direct APK Download (v2.9 — Latest, Signed Release, API 35)
 
-- **Download APK directly:** [SMS-v2.8-release.apk](https://github.com/sandeep2410/SMS/raw/apk-download/SMS-v2.8-release.apk)
+- **Download APK directly:** [SMS-v2.9-release.apk](https://github.com/sandeep2410/SMS/raw/apk-download/SMS-v2.9-release.apk)
 - **Store Assets:** [icon_512x512.png](./store-assets/icon_512x512.png) · [feature_graphic_1024x500.png](./store-assets/feature_graphic_1024x500.png)
 - **GitHub Actions Build (APK + AAB):** [Actions → Build & Test APK](https://github.com/sandeep2410/SMS/actions)
 - **Privacy Policy:** [PRIVACY_POLICY.md](./PRIVACY_POLICY.md) · **License:** [MIT](./LICENSE)
-- **App Name:** `SMS` · **Package ID:** `com.sandeep.bulksmsdeleter` · **Version:** `2.8` (`versionCode 10`) · **Android:** `8.0+` (API 26–35)
+- **App Name:** `SMS` · **Package ID:** `com.sandeep.bulksmsdeleter` · **Version:** `2.9` (`versionCode 11`) · **Android:** `8.0+` (API 26–35)
 
 ---
 
 ## Install Guide & Free Store Publishing
 
-1. **Upgrading from v2.6 or earlier?** Uninstall the older debug-signed app once, then install `SMS-v2.8-release.apk` (v2.7+ uses a real 2048-bit RSA release signing key).
+1. **Upgrading from v2.6 or earlier?** Uninstall the older debug-signed app once, then install `SMS-v2.9-release.apk` (v2.7+ uses a real 2048-bit RSA release signing key).
 2. **If Google Play Protect warns:** Tap **More details → Install anyway**.
 3. **If SMS permissions are greyed out (Android 13+):** **App Settings → ⋮ → Allow restricted settings**, then allow SMS access & set default SMS app.
 4. **Free app stores ready for this signed APK:**
    - **Indus Appstore** (India / PhonePe), **Samsung Galaxy Store**, **Amazon Appstore**, and **F-Droid**.
-   - Upload `SMS-v2.8-release.apk`, `store-assets/icon_512x512.png`, `store-assets/feature_graphic_1024x500.png`, and [PRIVACY_POLICY.md](./PRIVACY_POLICY.md).
+   - Upload `SMS-v2.9-release.apk`, `store-assets/icon_512x512.png`, `store-assets/feature_graphic_1024x500.png`, and [PRIVACY_POLICY.md](./PRIVACY_POLICY.md).
    - **Important:** Back up your private release keystore (`sms-release.jks`) off GitHub—you need the same key for future store updates.
 
 ---
 
 ## All Updates & Fixes
+
+### v2.9 (Deep Black Starry Sky, 8 Swipeable Themes & Popping Interactive Chat Bubbles)
+- **Pure OLED Deep Black Starry Sky (default):** Pitch-black `#000000` background filled with **160 crisp twinkling stars**, 4-point sparkles on bright stars, shooting stars, and phone-tilt parallax.
+- **8 Themes — Swipe Background to Switch:** Swipe left/right on the empty sky background or header bar (both inbox & chat thread) to smoothly cycle **Black Stars**, **Cosmic Nebula**, **Aurora Night**, **Crimson Dusk**, **Abyssal Glow**, **Starlight Gold**, **Matte Dark**, and **Daylight Light** with haptic feedback and a floating theme pill (keeping swipe-to-delete on cards intact!).
+- **Interactive Popping Speech Bubbles (`ChatActivity`):** Directional speech-bubble tails, staggered spring-pop entrance animations when messages load/arrive, subtle cosmic floating drift, glowing accent ring on the latest incoming bubble, Send button bounce + star burst, and **tap-to-pop emoji reactions** (`❤️ 😂 👍 😮 🙏 🔥`, persisted locally on device).
 
 ### v2.8 (OTP Copy, Contacts, Dual-SIM, Pin/Block, Quick Clean, Themes, Encrypted Backup & Update Checker)
 - **One-tap OTP Copy:** Automatic OTP code detection adds a **`Copy <code>`** pill on OTP cards, a **`Copy <code>`** notification action (`OtpCopyReceiver`), and a long-press copy option inside chat threads.

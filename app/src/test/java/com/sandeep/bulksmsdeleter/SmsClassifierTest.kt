@@ -149,4 +149,21 @@ class SmsClassifierTest {
         )
         assertTrue(SmsClassifier.matchesFilters(item, SmsClassifier.CAT_ALL, "mom", 0, 200L))
     }
+
+    @Test
+    fun cyclesAllThemesForwardAndBackward() {
+        assertEquals(8, AppPrefs.ALL_THEMES.size)
+        assertEquals(AppPrefs.THEME_GALAXY, AppPrefs.ALL_THEMES.first().id)
+        assertTrue(AppPrefs.isCosmicTheme(AppPrefs.THEME_GALAXY))
+        assertTrue(AppPrefs.isLightTheme(AppPrefs.THEME_LIGHT))
+        assertFalse(AppPrefs.isCosmicTheme(AppPrefs.THEME_DARK))
+        assertFalse(AppPrefs.isCosmicTheme(AppPrefs.THEME_LIGHT))
+
+        var cur = AppPrefs.THEME_GALAXY
+        repeat(AppPrefs.ALL_THEMES.size) { cur = AppPrefs.nextTheme(cur, 1) }
+        assertEquals(AppPrefs.THEME_GALAXY, cur)
+
+        val prev = AppPrefs.nextTheme(AppPrefs.THEME_GALAXY, -1)
+        assertEquals(AppPrefs.ALL_THEMES.last().id, prev)
+    }
 }

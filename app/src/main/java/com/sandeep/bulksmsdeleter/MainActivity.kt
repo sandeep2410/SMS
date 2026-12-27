@@ -27,7 +27,9 @@ import android.provider.Telephony
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
+import android.view.GestureDetector
 import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.animation.OvershootInterpolator
@@ -63,6 +65,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import kotlin.math.abs
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.random.Random
@@ -79,9 +82,14 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private var isSwiping = false
 
     private val floatHandler = Handler(Looper.getMainLooper())
+    private val toastHideRunnable = Runnable {
+        tvThemeToast.animate().alpha(0f).translationY(-10f).setDuration(260L).withEndAction {
+            tvThemeToast.visibility = View.GONE
+        }.start()
+    }
     private val floatRunnable = object : Runnable {
         override fun run() {
-            if (themeMode == AppPrefs.THEME_GALAXY && !isScrambling && !isSwiping && !isBusy) {
+            if (AppPrefs.isCosmicTheme(themeMode) && !isScrambling && !isSwiping && !isBusy) {
                 val t = SystemClock.uptimeMillis() / 1000f
                 val density = resources.displayMetrics.density
                 for (i in 0 until recyclerSms.childCount) {
@@ -96,7 +104,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
     }
 
+    private lateinit var bgSwipeDetector: GestureDetector
     private lateinit var topContainer: FrameLayout
+    private lateinit var titleStrip: LinearLayout
     private lateinit var headerSearch: LinearLayout
     private lateinit var headerSelection: LinearLayout
     private lateinit var etSearch: EditText
@@ -111,6 +121,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private lateinit var btnSelDelete: ImageButton
     private lateinit var tvTitleMain: TextView
     private lateinit var tvSubtitleMeta: TextView
+    private lateinit var tvThemeToast: TextView
     private lateinit var chipToggleFilters: Chip
     private lateinit var panelFilters: MaterialCardView
     private lateinit var chipGroupSenders: Chip
@@ -224,7 +235,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         setupCategoryChips()
         setupButtons()
         setupBackHandling()
-        applyThemeMode()
+        setupSwipeThemeGesture()
+        applyThemeMode(animate = false)
 
         handleIncomingSendIntent(intent)
 
@@ -270,12 +282,12 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     override fun onResume() {
         super.onResume()
         themeMode = AppPrefs.getThemeMode(this)
-        applyThemeMode()
+        applyThemeMode(animate = false)
         updateSetupCard()
         if (hadLoadedOnce && hasSmsPermissions() && !isBusy) {
             loadSmsMessages(silent = true)
         }
-        if (themeMode == AppPrefs.THEME_GALAXY) {
+        if (AppPrefs.isCosmicTheme(themeMode)) {
             galaxyView.resumeAnimation()
             floatHandler.removeCallbacks(floatRunnable)
             floatHandler.post(floatRunnable)
@@ -295,7 +307,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
 
     override fun onSensorChanged(event: SensorEvent?) {
-        if (themeMode != AppPrefs.THEME_GALAXY) return
+        if (!AppPrefs.isCosmicTheme(themeMode)) return
         if (event?.sensor?.type != Sensor.TYPE_ACCELEROMETER) return
         val ax = event.values[0]
         val ay = event.values[1]
@@ -314,7 +326,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun scrambleFloatingCards() {
-        if (themeMode != AppPrefs.THEME_GALAXY || isBusy || recyclerSms.childCount == 0) return
+        if (!AppPrefs.isCosmicTheme(themeMode) || isBusy || recyclerSms.childCount == 0) return
         isScrambling = true
         galaxyView.triggerBurst()
         recyclerSms.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
@@ -352,6 +364,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     override fun onDestroy() {
         super.onDestroy()
+        floatHandler.removeCallbacks(toastHideRunnable)
         floatHandler.removeCallbacks(floatRunnable)
         ioExecutor.shutdownNow()
     }
@@ -363,6 +376,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         accelerometer = sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
 
         topContainer = findViewById(R.id.top_container)
+        titleStrip = findViewById(R.id.title_strip)
         headerSearch = findViewById(R.id.header_search)
         headerSelection = findViewById(R.id.header_selection)
         etSearch = findViewById(R.id.et_search)
@@ -377,6 +391,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         btnSelDelete = findViewById(R.id.btn_sel_delete)
         tvTitleMain = findViewById(R.id.tv_title_main)
         tvSubtitleMeta = findViewById(R.id.tv_subtitle_meta)
+        tvThemeToast = findViewById(R.id.tv_theme_toast)
         chipToggleFilters = findViewById(R.id.chip_toggle_filters)
         panelFilters = findViewById(R.id.panel_filters)
         chipGroupSenders = findViewById(R.id.chip_group_senders)
@@ -730,18 +745,18 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         when {
             permOk && roleOk -> {
                 cardSetup.visibility = View.GONE
-                tvSubtitleMeta.text = if (allSms.isEmpty()) "v2.8 · Ready" else "${displayedRows.size} ${if (groupBySender) "threads" else "msgs"} · v2.8"
+                tvSubtitleMeta.text = if (allSms.isEmpty()) "v2.9 · Swipe sky" else "${displayedRows.size} ${if (groupBySender) "threads" else "msgs"} · v2.9"
             }
             !permOk -> {
                 cardSetup.visibility = View.VISIBLE
-                tvSubtitleMeta.text = "v2.8 · Step 1/2"
+                tvSubtitleMeta.text = "v2.9 · Step 1/2"
                 tvSetupTitle.text = getString(R.string.setup_title)
                 tvSetupDesc.text = "$permLine\n$roleLine\n\nOn Android 13+, if greyed out: App Settings → ⋮ → Allow restricted settings."
                 btnSetupPrimary.text = getString(R.string.btn_grant_perm)
             }
             else -> {
                 cardSetup.visibility = View.VISIBLE
-                tvSubtitleMeta.text = "v2.8 · Step 2/2"
+                tvSubtitleMeta.text = "v2.9 · Step 2/2"
                 tvSetupTitle.text = "Set as default to delete"
                 tvSetupDesc.text = "$permLine\n$roleLine\n\nAndroid requires default SMS status to delete messages."
                 btnSetupPrimary.text = getString(R.string.btn_set_default)
@@ -762,11 +777,11 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.help_title)
             .setMessage(
-                "• Tap a conversation to read, reply, pin, block, or pick SIM.\n" +
+                "• Swipe background or header left/right to switch 8 themes!\n" +
+                    "• Tap a chat to see popping speech bubbles & tap for emoji reactions.\n" +
                     "• Tap Copy <code> on OTP cards or notifications.\n" +
                     "• Tap Filters for categories, Quick Clean & Theme.\n" +
-                    "• Swipe any row to delete; shake phone in Galaxy mode!\n" +
-                    "• Tap Mic for offline AES-256-GCM Walkie-Talkie."
+                    "• Swipe a message card to delete; shake phone in cosmic themes!"
             )
             .setPositiveButton("Security & Tools") { _, _ -> showSecurityDialog() }
             .setNeutralButton("App Settings") { _, _ -> openAppSettings() }
@@ -786,7 +801,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             "Switch Default SMS App"
         )
         MaterialAlertDialogBuilder(this)
-            .setTitle("Security & Tools · v2.8")
+            .setTitle("Security & Tools · v2.9")
             .setItems(items) { _, which ->
                 when (which) {
                     0 -> {
@@ -822,63 +837,156 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             .show()
     }
 
-    private fun themeDisplayName(mode: String): String = when (mode) {
-        AppPrefs.THEME_LIGHT -> "Light"
-        AppPrefs.THEME_DARK -> "Dark"
-        else -> "Space Galaxy"
+    private fun setupSwipeThemeGesture() {
+        bgSwipeDetector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(e: MotionEvent): Boolean = false
+
+            override fun onFling(
+                e1: MotionEvent?,
+                e2: MotionEvent,
+                velocityX: Float,
+                velocityY: Float
+            ): Boolean {
+                if (e1 == null) return false
+                val dx = e2.x - e1.x
+                val dy = e2.y - e1.y
+                if (abs(dx) > 95f && abs(dx) > abs(dy) * 1.4f && abs(velocityX) > 180f) {
+                    cycleTheme(if (dx < 0) 1 else -1)
+                    return true
+                }
+                return false
+            }
+        })
+
+        // Swipe left/right on the "Messages" title strip even when inbox is full
+        titleStrip.setOnTouchListener { _, ev ->
+            bgSwipeDetector.onTouchEvent(ev)
+            false
+        }
+        // Swipe left/right on empty background area inside RecyclerView (keeps card swipe-to-delete intact)
+        recyclerSms.addOnItemTouchListener(object : RecyclerView.SimpleOnItemTouchListener() {
+            private var startedOnEmpty = false
+            override fun onInterceptTouchEvent(rv: RecyclerView, e: MotionEvent): Boolean {
+                if (e.actionMasked == MotionEvent.ACTION_DOWN) {
+                    startedOnEmpty = rv.findChildViewUnder(e.x, e.y) == null
+                }
+                if (startedOnEmpty) {
+                    bgSwipeDetector.onTouchEvent(e)
+                }
+                return false
+            }
+        })
+        // Also work on empty inbox state text
+        tvEmpty.setOnTouchListener { _, ev ->
+            bgSwipeDetector.onTouchEvent(ev)
+            false
+        }
     }
 
+    private fun cycleTheme(step: Int) {
+        themeMode = AppPrefs.nextTheme(themeMode, step)
+        AppPrefs.setThemeMode(this, themeMode)
+        rootLayout.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        applyThemeMode(animate = true)
+        showThemeToast()
+    }
+
+    private fun showThemeToast() {
+        val info = AppPrefs.themeInfo(themeMode)
+        val density = resources.displayMetrics.density
+        val isLight = info.isLight
+        tvThemeToast.text = "✦ ${info.label}  (${AppPrefs.themeIndexDisplay(themeMode)})"
+        tvThemeToast.setTextColor(Color.parseColor(if (isLight) "#0F172A" else "#FFFFFF"))
+        tvThemeToast.background = GradientDrawable().apply {
+            cornerRadius = 20f * density
+            setColor(Color.parseColor(if (isLight) "#EEFFFFFF" else "#CC101420"))
+            setStroke((1f * density).toInt().coerceAtLeast(1), themeAccentColor())
+        }
+        tvThemeToast.visibility = View.VISIBLE
+        tvThemeToast.animate().cancel()
+        tvThemeToast.translationY = -12f
+        tvThemeToast.alpha = 0f
+        tvThemeToast.animate().alpha(1f).translationY(0f).setDuration(190L).start()
+        floatHandler.removeCallbacks(toastHideRunnable)
+        floatHandler.postDelayed(toastHideRunnable, 1250L)
+    }
+
+    private fun themeAccentColor(): Int = Color.parseColor(
+        when (themeMode) {
+            AppPrefs.THEME_AURORA -> "#34D399"
+            AppPrefs.THEME_CRIMSON -> "#FB7185"
+            AppPrefs.THEME_OCEAN -> "#22D3EE"
+            AppPrefs.THEME_GOLD -> "#FBBF24"
+            AppPrefs.THEME_NEBULA -> "#A78BFA"
+            AppPrefs.THEME_LIGHT -> "#0F5C6E"
+            else -> "#7DD3FC"
+        }
+    )
+
+    private fun themeDisplayName(mode: String): String = AppPrefs.themeInfo(mode).label
+
     private fun showThemePicker() {
-        val modes = arrayOf(AppPrefs.THEME_GALAXY, AppPrefs.THEME_LIGHT, AppPrefs.THEME_DARK)
-        val labels = arrayOf("Space Galaxy (floating + shake)", "Light", "Dark")
-        val currentIdx = modes.indexOf(themeMode).coerceAtLeast(0)
+        val labels = AppPrefs.ALL_THEMES.map { t ->
+            if (t.isCosmic) "${t.label} (floating + shake)" else t.label
+        }.toTypedArray()
+        val currentIdx = AppPrefs.ALL_THEMES.indexOfFirst { it.id == themeMode }.coerceAtLeast(0)
         MaterialAlertDialogBuilder(this)
-            .setTitle("Choose Theme")
+            .setTitle("Choose Theme (or swipe sky)")
             .setSingleChoiceItems(labels, currentIdx) { dialog, which ->
-                themeMode = modes[which]
+                themeMode = AppPrefs.ALL_THEMES[which].id
                 AppPrefs.setThemeMode(this, themeMode)
-                applyThemeMode()
+                applyThemeMode(animate = true)
+                showThemeToast()
                 dialog.dismiss()
             }
             .setNegativeButton("Cancel", null)
             .show()
     }
 
-    private fun applyThemeMode() {
+    private fun applyThemeMode(animate: Boolean) {
         val density = resources.displayMetrics.density
-        val isLight = themeMode == AppPrefs.THEME_LIGHT
-        val isGalaxy = themeMode == AppPrefs.THEME_GALAXY
+        val info = AppPrefs.themeInfo(themeMode)
+        val isLight = info.isLight
+        val isCosmic = info.isCosmic
 
         WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = isLight
         adapter.themeMode = themeMode
-        chipTheme.text = "Theme: ${if (isGalaxy) "Galaxy" else themeDisplayName(themeMode)}"
+        chipTheme.text = "Theme: ${info.shortLabel}"
 
         rootLayout.setBackgroundColor(
             when (themeMode) {
                 AppPrefs.THEME_LIGHT -> Color.parseColor("#F3F6F8")
-                AppPrefs.THEME_DARK -> Color.parseColor("#0F1418")
-                else -> ContextCompat.getColor(this, R.color.gm_bg)
+                AppPrefs.THEME_DARK -> Color.parseColor("#0A0D10")
+                else -> Color.BLACK
             }
         )
 
-        val pillBg = when (themeMode) {
-            AppPrefs.THEME_LIGHT -> Color.WHITE
-            AppPrefs.THEME_DARK -> Color.parseColor("#1B2227")
-            else -> ContextCompat.getColor(this, R.color.gm_surface_pill)
+        val pillBg = when {
+            isLight -> Color.WHITE
+            themeMode == AppPrefs.THEME_GALAXY -> Color.parseColor("#B80C0C12")
+            themeMode == AppPrefs.THEME_AURORA -> Color.parseColor("#B8061614")
+            themeMode == AppPrefs.THEME_CRIMSON -> Color.parseColor("#B81A070F")
+            themeMode == AppPrefs.THEME_OCEAN -> Color.parseColor("#B8051526")
+            themeMode == AppPrefs.THEME_GOLD -> Color.parseColor("#B8120E05")
+            themeMode == AppPrefs.THEME_NEBULA -> Color.parseColor("#B8101633")
+            else -> Color.parseColor("#181E23")
         }
-        val pillStroke = when (themeMode) {
-            AppPrefs.THEME_LIGHT -> Color.parseColor("#D0DCE0")
-            AppPrefs.THEME_DARK -> Color.parseColor("#2E3840")
-            else -> Color.parseColor("#557DD3FC")
-        }
+        val pillStroke = Color.parseColor(
+            when {
+                isLight -> "#D0DCE0"
+                themeMode == AppPrefs.THEME_GALAXY -> "#38FFFFFF"
+                isCosmic -> "#507DD3FC"
+                else -> "#2E3840"
+            }
+        )
         headerSearch.background = GradientDrawable().apply {
             cornerRadius = 28f * density
             setColor(pillBg)
             setStroke((1f * density).toInt().coerceAtLeast(1), pillStroke)
         }
 
-        val primaryText = Color.parseColor(if (isLight) "#142026" else "#F1F6FF")
-        val secondaryText = Color.parseColor(if (isLight) "#52656D" else "#B4C4E6")
+        val primaryText = Color.parseColor(if (isLight) "#142026" else "#F5F8FF")
+        val secondaryText = Color.parseColor(if (isLight) "#52656D" else "#A2B0C7")
         tvTitleMain.setTextColor(primaryText)
         tvSubtitleMeta.setTextColor(secondaryText)
         etSearch.setTextColor(primaryText)
@@ -890,17 +998,12 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         tvEmpty.setTextColor(secondaryText)
         tvLoading.setTextColor(secondaryText)
 
-        panelFilters.setCardBackgroundColor(
-            when (themeMode) {
-                AppPrefs.THEME_LIGHT -> Color.WHITE
-                AppPrefs.THEME_DARK -> Color.parseColor("#181F24")
-                else -> ContextCompat.getColor(this, R.color.gm_surface_card)
-            }
-        )
+        panelFilters.setCardBackgroundColor(pillBg)
         panelFilters.strokeColor = pillStroke
 
-        if (isGalaxy) {
+        if (isCosmic) {
             galaxyView.visibility = View.VISIBLE
+            galaxyView.setTheme(themeMode, animate = animate)
             galaxyView.resumeAnimation()
             floatHandler.removeCallbacks(floatRunnable)
             floatHandler.post(floatRunnable)
@@ -1072,7 +1175,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
-                val currentName = "SMS-v2.8-release.apk"
+                val currentName = "SMS-v2.9-release.apk"
                 when {
                     err != null -> {
                         MaterialAlertDialogBuilder(this)
@@ -1087,7 +1190,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     latestApkName != null && latestApkName != currentName -> {
                         MaterialAlertDialogBuilder(this)
                             .setTitle("Update Available")
-                            .setMessage("Found $latestApkName (you have v2.8). Download now?")
+                            .setMessage("Found $latestApkName (you have v2.9). Download now?")
                             .setPositiveButton("Download") { _, _ ->
                                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(latestUrl)))
                             }
@@ -1095,7 +1198,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                             .show()
                     }
                     else -> {
-                        Toast.makeText(this, "You are on the latest version (v2.8)", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, "You are on the latest version (v2.9)", Toast.LENGTH_SHORT).show()
                     }
                 }
             }
@@ -1244,7 +1347,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val rowCount = displayedRows.size
 
         if (hasSmsPermissions() && isDefaultSmsApp() && !isBusy) {
-            tvSubtitleMeta.text = if (groupBySender) "$rowCount threads · v2.8" else "$rowCount msgs · v2.8"
+            tvSubtitleMeta.text = if (groupBySender) "$rowCount threads · v2.9" else "$rowCount msgs · v2.9"
         }
 
         if (selCount > 0) {
@@ -1331,6 +1434,6 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         private const val SHAKE_DELTA_THRESHOLD = 9.5f
         private const val SHAKE_COOLDOWN_MS = 650L
         private const val LATEST_APK_FALLBACK_URL =
-            "https://github.com/sandeep2410/SMS/raw/apk-download/SMS-v2.8-release.apk"
+            "https://github.com/sandeep2410/SMS/raw/apk-download/SMS-v2.9-release.apk"
     }
 }
