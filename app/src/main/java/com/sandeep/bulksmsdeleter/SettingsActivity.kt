@@ -78,6 +78,16 @@ class SettingsActivity : AppCompatActivity() {
             if (uri != null && !pass.isNullOrEmpty()) readEncryptedBackup(uri, pass)
         }
 
+    private val csvExportLauncher =
+        registerForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+            if (uri != null) writePlainExport(uri, asCsv = true)
+        }
+
+    private val txtExportLauncher =
+        registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+            if (uri != null) writePlainExport(uri, asCsv = false)
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
@@ -239,8 +249,33 @@ class SettingsActivity : AppCompatActivity() {
         makeCard().also { card ->
             addNavRow(card, "Default SMS app", if (isDefaultSmsApp()) "Active · full send, delete & read access" else "Not set · tap to enable") { openDefaultAppsSettings() }
             addDivider(card)
-            val sims = SmsRepository.getActiveSims(this).size
-            addNavRow(card, "SIM & carrier", if (sims > 1) "$sims active SIMs · switch inside any chat" else "Single / default SIM") { openAppSettings() }
+            val sims = SmsRepository.getActiveSims(this)
+            val savedSub = AppPrefs.getDefaultSimSubId(this)
+            val simLabel = sims.firstOrNull { it.subscriptionId == savedSub }?.label
+                ?: if (sims.size > 1) "${sims.size} active SIMs · tap to choose default" else "Single / default SIM"
+            addNavRow(card, "Default SIM & carrier", simLabel) {
+                if (sims.size > 1) {
+                    val labels = sims.map { it.label }.toTypedArray()
+                    MaterialAlertDialogBuilder(this).setTitle("Default Sending SIM").setItems(labels) { _, w ->
+                        AppPrefs.setDefaultSimSubId(this, sims[w].subscriptionId)
+                        applyThemeAndBuild()
+                    }.show()
+                } else openAppSettings()
+            }
+            addDivider(card)
+            addSwitchRow(card, "Delivery reports", "Request carrier confirmation for sent SMS", AppPrefs.isDeliveryReportsEnabled(this)) { AppPrefs.setDeliveryReportsEnabled(this, it) }
+            addDivider(card)
+            val delay = AppPrefs.getSendDelaySeconds(this)
+            addNavRow(card, "Undo Send delay", if (delay == 0) "Off · send immediately" else "${delay}s countdown with Undo") {
+                val labels = arrayOf("Off (instant)", "3 seconds", "5 seconds", "10 seconds")
+                val vals = intArrayOf(0, 3, 5, 10)
+                MaterialAlertDialogBuilder(this).setTitle("Send Delay / Undo").setItems(labels) { _, w ->
+                    AppPrefs.setSendDelaySeconds(this, vals[w]); applyThemeAndBuild()
+                }.show()
+            }
+            addDivider(card)
+            val sig = AppPrefs.getSmsSignature(this)
+            addNavRow(card, "SMS signature", if (sig.isEmpty()) "None · tap to add" else sig) { showSignatureDialog() }
             addDivider(card)
             val scheduled = AppPrefs.getScheduled(this)
             addNavRow(card, "Scheduled messages", if (scheduled.isEmpty()) "None queued · long-press Send to schedule" else "${scheduled.size} scheduled · tap to manage") { showScheduledDialog(scheduled) }
@@ -285,6 +320,16 @@ class SettingsActivity : AppCompatActivity() {
             addNavRow(card, "Export encrypted backup", "Save local AES-256-GCM .smsenc archive") { promptBackupPassphrase(isRestore = false) }
             addDivider(card)
             addNavRow(card, "Restore encrypted backup", "Decrypt & import messages from .smsenc file") { promptBackupPassphrase(isRestore = true) }
+            addDivider(card)
+            addNavRow(card, "Export readable CSV / TXT", "Save local spreadsheet or text log") {
+                val stamp = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
+                MaterialAlertDialogBuilder(this)
+                    .setTitle("Export Messages")
+                    .setItems(arrayOf("CSV spreadsheet (.csv)", "Plain text log (.txt)")) { _, w ->
+                        if (w == 0) csvExportLauncher.launch("sms-export-$stamp.csv")
+                        else txtExportLauncher.launch("sms-export-$stamp.txt")
+                    }.setNegativeButton("Cancel", null).show()
+            }
             addDivider(card)
             val certShort = AppSecurity.getSigningCertSha256(this).take(22) + "…"
             addNavRow(card, "Security & signing fingerprint", "FLAG_SECURE active · $certShort") {
@@ -359,13 +404,52 @@ class SettingsActivity : AppCompatActivity() {
             addDivider(card)
             addNavRow(card, "App permissions & info", "Open Android App Settings") { openAppSettings() }
             addDivider(card)
-            addNavRow(card, "SMS v3.3", "Build 13 · API 26–35 · On-device · MIT License") {
-                Toast.makeText(this, "SMS v3.3", Toast.LENGTH_SHORT).show()
+            addNavRow(card, "SMS v3.4", "Build 14 · API 26–35 · On-device · MIT License") {
+                Toast.makeText(this, "SMS v3.4", Toast.LENGTH_SHORT).show()
             }
         }
     }
 
     private fun formatHour(h: Int): String = String.format(Locale.US, "%02d:00", h)
+
+    private fun showSignatureDialog() {
+        val pad = (18 * resources.displayMetrics.density).toInt()
+        val input = EditText(this).apply {
+            hint = "Optional (e.g. — Sent from SMS)"
+            setText(AppPrefs.getSmsSignature(this@SettingsActivity))
+        }
+        val wrap = FrameLayout(this).apply { setPadding(pad, pad / 2, pad, 0); addView(input) }
+        MaterialAlertDialogBuilder(this)
+            .setTitle("SMS Signature")
+            .setMessage("Appended automatically to outgoing messages (leave blank to turn off).")
+            .setView(wrap)
+            .setPositiveButton("Save") { _, _ ->
+                AppPrefs.setSmsSignature(this, input.text?.toString().orEmpty())
+                applyThemeAndBuild()
+            }
+            .setNegativeButton("Cancel", null).show()
+    }
+
+    private fun writePlainExport(uri: Uri, asCsv: Boolean) {
+        executor.execute {
+            try {
+                val items = SmsRepository.loadMessages(contentResolver, this)
+                val out = if (asCsv) CsvExporter.toCsv(items) else CsvExporter.toReadableText(items)
+                contentResolver.openOutputStream(uri)?.use { it.write(out.toByteArray(Charsets.UTF_8)) }
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        Toast.makeText(this, "Exported ${items.size} messages (${if (asCsv) "CSV" else "TXT"})", Toast.LENGTH_LONG).show()
+                    }
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        Toast.makeText(this, "Export failed: ${e.message ?: "error"}", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
+    }
 
     private fun pickWorkHours() {
         TimePickerDialog(this, { _, startH, _ ->
@@ -523,7 +607,7 @@ class SettingsActivity : AppCompatActivity() {
         Toast.makeText(this, "Checking GitHub…", Toast.LENGTH_SHORT).show()
         executor.execute {
             var latestApkName: String? = null
-            var latestUrl = "https://github.com/sandeep2410/SMS/raw/apk-download/SMS-v3.3-release.apk"
+            var latestUrl = "https://github.com/sandeep2410/SMS/raw/apk-download/SMS-v3.4-release.apk"
             var err: String? = null
             try {
                 val conn = (URL("https://api.github.com/repos/sandeep2410/SMS/contents?ref=apk-download").openConnection() as HttpURLConnection).apply {
@@ -551,11 +635,11 @@ class SettingsActivity : AppCompatActivity() {
                         .setMessage("Could not check ($err). Open download link?")
                         .setPositiveButton("Open") { _, _ -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(latestUrl))) }
                         .setNegativeButton("Close", null).show()
-                    latestApkName != null && latestApkName != "SMS-v3.3-release.apk" -> MaterialAlertDialogBuilder(this).setTitle("Update Available")
-                        .setMessage("Found $latestApkName (you have v3.3). Download now?")
+                    latestApkName != null && latestApkName != "SMS-v3.4-release.apk" -> MaterialAlertDialogBuilder(this).setTitle("Update Available")
+                        .setMessage("Found $latestApkName (you have v3.4). Download now?")
                         .setPositiveButton("Download") { _, _ -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(latestUrl))) }
                         .setNegativeButton("Later", null).show()
-                    else -> Toast.makeText(this, "You are on the latest version (v3.3)", Toast.LENGTH_SHORT).show()
+                    else -> Toast.makeText(this, "You are on the latest version (v3.4)", Toast.LENGTH_SHORT).show()
                 }
             }
         }

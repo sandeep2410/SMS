@@ -14,9 +14,18 @@ interface MessageContextIndex {
 enum class InsightKind(val badge: String) {
     OTP("CODE"),
     FLIGHT("TRIP"),
+    DELIVERY("PARCEL"),
+    SPEND("SPEND"),
     PLAN("PLAN"),
     BILL("BILL")
 }
+
+data class SpendSummary(
+    val debitedTotal: Double,
+    val creditedTotal: Double,
+    val transactionCount: Int,
+    val currencySymbol: String = "₹"
+)
 
 data class SmartInsight(
     val kind: InsightKind,
@@ -37,10 +46,59 @@ object SmartContextExtractor : MessageContextIndex {
     private val TIME_REGEX = Regex("(?i)\\b(\\d{1,2}(?::\\d{2})?\\s?(?:am|pm))\\b")
     private val PLAN_KEYWORDS = listOf("meeting", "appointment", "interview", "call me", "dinner", "lunch", "party", "schedule", "reminder", "flight", "train", "departure")
     private val BILL_KEYWORDS = listOf("due", "bill", "emi", "payment", "pay before", "last date", "overdue")
+    private val DELIVERY_KEYWORDS = listOf("out for delivery", "shipped", "dispatched", "delivered today", "parcel", "courier", "arriving today", "package")
+    private val DEBIT_KEYWORDS = listOf("debited", "spent", "paid rs", "paid ₹", "withdrawn", "sent rs", "sent ₹")
+    private val CREDIT_KEYWORDS = listOf("credited", "received rs", "received ₹", "refunded", "deposited")
+
+    fun extractSpendSummary(messages: List<SmsItem>, windowDays: Int = 30, nowMillis: Long = System.currentTimeMillis()): SpendSummary {
+        val cutoff = if (windowDays > 0) nowMillis - windowDays * 86_400_000L else 0L
+        var debited = 0.0
+        var credited = 0.0
+        var count = 0
+        var currency = "₹"
+
+        for (item in messages) {
+            if (item.dateMillis < cutoff && cutoff > 0L) continue
+            if (item.category != SmsClassifier.CAT_BANK) continue
+            val lower = item.body.lowercase(Locale.ROOT)
+            val m = AMOUNT_REGEX.find(item.body) ?: continue
+            val amt = m.groupValues[1].replace(",", "").toDoubleOrNull() ?: continue
+            if (amt <= 0.0) continue
+            if (m.value.contains("$")) currency = "$"
+            val isDebit = DEBIT_KEYWORDS.any { lower.contains(it) }
+            val isCredit = CREDIT_KEYWORDS.any { lower.contains(it) }
+            if (isDebit) {
+                debited += amt
+                count++
+            } else if (isCredit) {
+                credited += amt
+                count++
+            }
+        }
+        return SpendSummary(debited, credited, count, currency)
+    }
 
     override fun index(messages: List<SmsItem>): List<SmartInsight> {
         val insights = mutableListOf<SmartInsight>()
-        val recent = messages.sortedByDescending { it.dateMillis }.take(200)
+        val recent = messages.sortedByDescending { it.dateMillis }.take(250)
+
+        // 0. Monthly spend summary across recent bank SMS (if any transactions found)
+        val spend = extractSpendSummary(recent, windowDays = 30, nowMillis = recent.firstOrNull()?.dateMillis ?: System.currentTimeMillis())
+        if (spend.transactionCount > 0) {
+            val debStr = String.format(Locale.US, "%,.0f", spend.debitedTotal)
+            val crStr = String.format(Locale.US, "%,.0f", spend.creditedTotal)
+            insights.add(
+                SmartInsight(
+                    kind = InsightKind.SPEND,
+                    title = "Spent ${spend.currencySymbol}$debStr · In ${spend.currencySymbol}$crStr",
+                    detail = "${spend.transactionCount} bank transaction${if (spend.transactionCount == 1) "" else "s"} in last 30 days",
+                    actionValue = "Spent: ${spend.currencySymbol}$debStr, Credited: ${spend.currencySymbol}$crStr (${spend.transactionCount} txns)",
+                    senderAddress = "",
+                    senderDisplay = "Local Summary",
+                    dateMillis = recent.firstOrNull()?.dateMillis ?: 0L
+                )
+            )
+        }
 
         for (item in recent) {
             val body = item.body.trim()
@@ -70,13 +128,34 @@ object SmartContextExtractor : MessageContextIndex {
             val pnr = PNR_REGEX.find(body)?.groupValues?.get(1)
             if (flight != null || pnr != null) {
                 val code = flight ?: pnr!!
-                val label = if (flight != null) "Flight $flight" else "Ref $pnr"
+                val isDelivery = flight == null && DELIVERY_KEYWORDS.any { lower.contains(it) }
+                val label = when {
+                    flight != null -> "Flight $flight"
+                    isDelivery -> "Parcel $pnr"
+                    else -> "Ref $pnr"
+                }
                 insights.add(
                     SmartInsight(
-                        kind = InsightKind.FLIGHT,
+                        kind = if (isDelivery) InsightKind.DELIVERY else InsightKind.FLIGHT,
                         title = label,
                         detail = "From $disp · ${body.replace("\n", " ").take(64)}",
                         actionValue = code,
+                        senderAddress = item.address,
+                        senderDisplay = disp,
+                        dateMillis = item.dateMillis
+                    )
+                )
+                continue
+            }
+
+            // 2b. Delivery status without tracking code
+            if (DELIVERY_KEYWORDS.any { lower.contains(it) }) {
+                insights.add(
+                    SmartInsight(
+                        kind = InsightKind.DELIVERY,
+                        title = "Delivery update",
+                        detail = "From $disp · ${body.replace("\n", " ").take(64)}",
+                        actionValue = body.replace("\n", " ").take(120),
                         senderAddress = item.address,
                         senderDisplay = disp,
                         dateMillis = item.dateMillis
@@ -122,6 +201,6 @@ object SmartContextExtractor : MessageContextIndex {
                 )
             }
         }
-        return insights.take(25)
+        return insights.take(30)
     }
 }

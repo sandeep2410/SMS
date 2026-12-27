@@ -1,4 +1,4 @@
-name: Build & Test APK
+name: Build, Lint & Test APK
 on:
   push:
     branches: [ main ]
@@ -22,17 +22,31 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Run unit tests & build Release APK + AAB
-        run: gradle testDebugUnitTest assembleRelease bundleRelease
+      - name: Run unit tests, Android Lint & build Release APK + AAB
+        run: gradle testDebugUnitTest lintDebug assembleRelease bundleRelease
+
+      - name: Upload Unit Test Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-report
+          path: app/build/reports/tests/testDebugUnitTest/
+
+      - name: Upload Android Lint Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-lint-report
+          path: app/build/reports/lint-results-debug.html
 
       - name: Upload Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: SMS-v3.3-release-apk
+          name: SMS-v3.4-release-apk
           path: app/build/outputs/apk/release/app-release.apk
 
       - name: Upload Release AAB
         uses: actions/upload-artifact@v4
         with:
-          name: SMS-v3.3-release-aab
+          name: SMS-v3.4-release-aab
           path: app/build/outputs/bundle/release/app-release.aab

@@ -61,6 +61,7 @@ class SmsReceiver : BroadcastReceiver() {
             }
             showIncomingNotification(context, sender, body, timestamp, insertedUri?.toString())
         }
+        SmsWidgetProvider.refreshAll(context)
     }
 
     private fun ensureNotificationChannel(context: Context) {
@@ -125,17 +126,22 @@ class SmsReceiver : BroadcastReceiver() {
                 openIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
+            val mePerson = androidx.core.app.Person.Builder().setName("You").build()
+            val senderPerson = androidx.core.app.Person.Builder().setName(displaySender).build()
+            val messagingStyle = NotificationCompat.MessagingStyle(mePerson)
+                .setConversationTitle(if (showPreview) displaySender else null)
+                .addMessage(contentText, timestamp, senderPerson)
+
             val builder = NotificationCompat.Builder(context, SMS_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_sms_notif)
                 .setContentTitle(displaySender)
                 .setContentText(contentText)
+                .setStyle(messagingStyle)
+                .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+                .setGroup("com.sandeep.bulksmsdeleter.SMS_GROUP")
                 .setAutoCancel(true)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setContentIntent(pending)
-
-            if (showPreview) {
-                builder.setStyle(NotificationCompat.BigTextStyle().bigText(body))
-            }
 
             // Inline Reply action (RemoteInput)
             if (!isLockedOrHidden) {

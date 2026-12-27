@@ -18,4 +18,7 @@
     <string name="empty_no_matches">No messages match your filters.</string>
     <string name="empty_inbox">Your inbox is empty.</string>
     <string name="help_title">How to Enable &amp; Use SMS</string>
+    <string name="shortcut_new_chat">New chat</string>
+    <string name="shortcut_walkie">Walkie-Talkie</string>
+    <string name="shortcut_settings">Settings</string>
 </resources>

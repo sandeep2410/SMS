@@ -150,6 +150,12 @@ object SmsRepository {
                 )
             }
         }
+        // Also merge existing MMS messages (photos/text/attachments) safely
+        val mmsItems = MmsReader.loadMmsMessages(resolver, context, limit = 80)
+        if (mmsItems.isNotEmpty()) {
+            items.addAll(mmsItems)
+            items.sortByDescending { it.dateMillis }
+        }
         return items
     }
 
@@ -278,17 +284,19 @@ object SmsRepository {
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )
             }
-            val deliveredPi = insertedUri?.let { uri ->
-                PendingIntent.getBroadcast(
-                    context,
-                    reqCode + 5,
-                    Intent(context, SmsStatusReceiver::class.java).apply {
-                        action = SmsStatusReceiver.ACTION_SMS_DELIVERED
-                        putExtra(SmsStatusReceiver.EXTRA_MSG_URI, uri.toString())
-                    },
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
-            }
+            val deliveredPi = if (AppPrefs.isDeliveryReportsEnabled(context)) {
+                insertedUri?.let { uri ->
+                    PendingIntent.getBroadcast(
+                        context,
+                        reqCode + 5,
+                        Intent(context, SmsStatusReceiver::class.java).apply {
+                            action = SmsStatusReceiver.ACTION_SMS_DELIVERED
+                            putExtra(SmsStatusReceiver.EXTRA_MSG_URI, uri.toString())
+                        },
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    )
+                }
+            } else null
 
             val parts = manager.divideMessage(cleanBody)
             if (parts.size > 1) {
@@ -389,12 +397,28 @@ object SmsRepository {
         ids: Collection<String>,
         onProgress: ((done: Int, total: Int) -> Unit)? = null
     ): DeleteResult {
-        val chunks = SmsClassifier.buildDeleteChunks(ids, chunkSize = 100)
-        val total = chunks.sumOf { it.size }
+        val mmsIds = ids.filter { it.startsWith("mms_") }.distinct()
+        val smsIds = ids.filterNot { it.startsWith("mms_") }
+        val chunks = SmsClassifier.buildDeleteChunks(smsIds, chunkSize = 100)
+        val total = chunks.sumOf { it.size } + mmsIds.size
         var deletedTotal = 0
         var failedTotal = 0
         var processed = 0
         var lastError: String? = null
+
+        for (mmsKey in mmsIds) {
+            try {
+                val rawId = mmsKey.removePrefix("mms_")
+                val uri = Uri.parse("content://mms/$rawId")
+                val count = resolver.delete(uri, null, null)
+                if (count > 0) deletedTotal += count else failedTotal += 1
+            } catch (e: Exception) {
+                failedTotal += 1
+                lastError = e.message ?: e.javaClass.simpleName
+            }
+            processed += 1
+            onProgress?.invoke(processed, total)
+        }
 
         for (chunk in chunks) {
             try {

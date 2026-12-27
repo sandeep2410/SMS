@@ -19,6 +19,13 @@
 -keep public class com.sandeep.bulksmsdeleter.DirectReplyReceiver { *; }
 -keep public class com.sandeep.bulksmsdeleter.SmsStatusReceiver { *; }
 -keep public class com.sandeep.bulksmsdeleter.ScheduledSmsReceiver { *; }
+-keep public class com.sandeep.bulksmsdeleter.MessageReminderReceiver { *; }
+-keep public class com.sandeep.bulksmsdeleter.SmsWidgetProvider { *; }
+-keep public class com.sandeep.bulksmsdeleter.MmsReader { *; }
+-keep public class com.sandeep.bulksmsdeleter.SmsSegmentCalculator { *; }
+-keep class com.sandeep.bulksmsdeleter.SmsSegmentInfo { *; }
+-keep public class com.sandeep.bulksmsdeleter.CsvExporter { *; }
+-keep class com.sandeep.bulksmsdeleter.SpendSummary { *; }
 -keep class com.sandeep.bulksmsdeleter.ScheduledSms { *; }
 -keep public class com.sandeep.bulksmsdeleter.SmsReceiver { *; }
 -keep public class com.sandeep.bulksmsdeleter.MmsReceiver { *; }

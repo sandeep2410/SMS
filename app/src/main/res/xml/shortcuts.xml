@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="new_chat"
+        android:enabled="true"
+        android:icon="@drawable/ic_add"
+        android:shortcutShortLabel="@string/shortcut_new_chat"
+        android:shortcutLongLabel="@string/shortcut_new_chat">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.sandeep.bulksmsdeleter"
+            android:targetClass="com.sandeep.bulksmsdeleter.MainActivity">
+            <extra android:name="open_shortcut" android:value="new_chat" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="walkie_talkie"
+        android:enabled="true"
+        android:icon="@drawable/ic_mic"
+        android:shortcutShortLabel="@string/shortcut_walkie"
+        android:shortcutLongLabel="@string/shortcut_walkie">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.sandeep.bulksmsdeleter"
+            android:targetClass="com.sandeep.bulksmsdeleter.MainActivity">
+            <extra android:name="open_shortcut" android:value="walkie" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="settings"
+        android:enabled="true"
+        android:icon="@drawable/ic_settings"
+        android:shortcutShortLabel="@string/shortcut_settings"
+        android:shortcutLongLabel="@string/shortcut_settings">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.sandeep.bulksmsdeleter"
+            android:targetClass="com.sandeep.bulksmsdeleter.MainActivity">
+            <extra android:name="open_shortcut" android:value="settings" />
+        </intent>
+    </shortcut>
+</shortcuts>

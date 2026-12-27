@@ -60,6 +60,9 @@
                 <data android:scheme="mms" />
                 <data android:scheme="mmsto" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
 
         <!-- Nearby Push-to-Talk Walkie-Talkie (same Wi-Fi / Hotspot) -->
@@ -113,6 +116,24 @@
         <receiver
             android:name=".ScheduledSmsReceiver"
             android:exported="false" />
+
+        <!-- Local reply reminder notification receiver -->
+        <receiver
+            android:name=".MessageReminderReceiver"
+            android:exported="false" />
+
+        <!-- Obsidian Steel home-screen unread/OTP widget -->
+        <receiver
+            android:name=".SmsWidgetProvider"
+            android:exported="true"
+            android:label="SMS Summary">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/sms_widget_info" />
+        </receiver>
 
         <!-- Required by Android ROLE_SMS: stores incoming SMS so no messages are lost -->
         <receiver

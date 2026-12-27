@@ -24,9 +24,11 @@ import android.provider.ContactsContract
 import android.provider.Settings
 import android.provider.Telephony
 import android.speech.RecognizerIntent
+import android.text.Editable
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.TextPaint
+import android.text.TextWatcher
 import android.text.method.LinkMovementMethod
 import android.text.style.ClickableSpan
 import android.view.GestureDetector
@@ -62,6 +64,7 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.snackbar.Snackbar
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -97,12 +100,15 @@ class ChatActivity : AppCompatActivity() {
     private lateinit var replyText: TextView
     private lateinit var replyClose: ImageButton
     private lateinit var simGroup: ChipGroup
+    private lateinit var tvSegmentCount: TextView
     private lateinit var btnAttach: ImageButton
     private lateinit var etMessage: EditText
     private lateinit var btnVoice: ImageButton
     private lateinit var btnSend: ImageButton
     private lateinit var btnDeleteThread: ImageButton
     private lateinit var composer: LinearLayout
+    private var pendingSendRunnable: Runnable? = null
+    private val mmsThumbCache = java.util.concurrent.ConcurrentHashMap<String, android.graphics.Bitmap>()
     private lateinit var themeToast: TextView
 
     private lateinit var floatingOverlay: FrameLayout
@@ -221,8 +227,24 @@ class ChatActivity : AppCompatActivity() {
         replyText = findViewById(R.id.chat_reply_text)
         replyClose = findViewById(R.id.chat_reply_close)
         simGroup = findViewById(R.id.chat_sim_group)
+        tvSegmentCount = findViewById(R.id.chat_segment_count)
         btnAttach = findViewById(R.id.chat_btn_attach)
         etMessage = findViewById(R.id.chat_et_message)
+        etMessage.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                val txt = s?.toString().orEmpty()
+                if (txt.isEmpty()) {
+                    tvSegmentCount.visibility = View.GONE
+                } else {
+                    val info = SmsSegmentCalculator.measure(txt)
+                    val tag = if (info.isUnicode) "Unicode · " else ""
+                    tvSegmentCount.text = "$tag${info.formatLabel()}"
+                    tvSegmentCount.visibility = View.VISIBLE
+                }
+            }
+        })
         btnVoice = findViewById(R.id.chat_btn_voice)
         btnSend = findViewById(R.id.chat_btn_send)
         btnDeleteThread = findViewById(R.id.chat_btn_delete_thread)
@@ -636,6 +658,10 @@ class ChatActivity : AppCompatActivity() {
             shouldAnimateBatch = false; bubbleAdapter.notifyDataSetChanged()
         }
         addAction("Reply", textCol) { startReplyTo(item) }
+        addAction("Remind me in 1 hour", textCol) {
+            MessageReminderReceiver.schedule(this, item.address, tvTitle.text.toString(), item.body, 3_600_000L)
+            Toast.makeText(this, "Reminder set for 1 hour", Toast.LENGTH_SHORT).show()
+        }
         addAction("Delete message", Color.parseColor("#D9777F")) { deleteSingleMessage(item) }
 
         floatingOverlay.visibility = View.VISIBLE
@@ -922,10 +948,12 @@ class ChatActivity : AppCompatActivity() {
         val sims = SmsRepository.getActiveSims(this)
         if (sims.size < 2) { simGroup.visibility = View.GONE; selectedSubId = sims.firstOrNull()?.subscriptionId; return }
         simGroup.visibility = View.VISIBLE; simGroup.removeAllViews()
-        selectedSubId = sims.first().subscriptionId
+        val savedSub = AppPrefs.getDefaultSimSubId(this)
+        val defaultIdx = sims.indexOfFirst { it.subscriptionId == savedSub }.coerceAtLeast(0)
+        selectedSubId = sims[defaultIdx].subscriptionId
         sims.forEachIndexed { idx, sim ->
             simGroup.addView(Chip(this).apply {
-                id = View.generateViewId(); text = sim.label; isCheckable = true; isChecked = idx == 0
+                id = View.generateViewId(); text = sim.label; isCheckable = true; isChecked = idx == defaultIdx
                 chipBackgroundColor = ContextCompat.getColorStateList(context, R.color.chip_bg_selector)
                 setTextColor(ContextCompat.getColorStateList(context, R.color.chip_text_selector))
                 chipStrokeWidth = 0f; setEnsureMinTouchTargetSize(false); textSize = 11.5f
@@ -956,6 +984,7 @@ class ChatActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        pendingSendRunnable?.let { floatHandler.removeCallbacks(it) }
         floatHandler.removeCallbacks(toastHideRunnable)
         floatHandler.removeCallbacks(bubbleFloatRunnable)
         executor.shutdownNow()
@@ -984,8 +1013,9 @@ class ChatActivity : AppCompatActivity() {
         if (target.isEmpty()) return
         executor.execute {
             val loaded = try { SmsRepository.loadThreadMessages(contentResolver, target, this) } catch (_: Exception) { emptyList() }
-            val unreadIds = loaded.filter { !it.isRead && it.type == Telephony.Sms.MESSAGE_TYPE_INBOX }.map { it.id }
+            val unreadIds = loaded.filter { !it.isRead && !it.isMms && it.type == Telephony.Sms.MESSAGE_TYPE_INBOX }.map { it.id }
             if (unreadIds.isNotEmpty()) SmsRepository.markMessagesRead(contentResolver, unreadIds)
+            SmsWidgetProvider.refreshAll(this)
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 val prevLast = latestMessageId
@@ -1009,11 +1039,45 @@ class ChatActivity : AppCompatActivity() {
 
         val key = SmsClassifier.normalizeSenderKey(to)
         val smsOnly = FeatureFlags.PER_CONTACT_SMS_ONLY && AppPrefs.isSmsOnlyForSender(this, key)
-        val prepared = if (smsOnly) RichTextFormatter.stripFormatting(rawBody) else {
-            val withEffect = if (effectPrefix.isNotEmpty() && !rawBody.startsWith(effectPrefix)) "$effectPrefix$rawBody" else rawBody
+        val sig = AppPrefs.getSmsSignature(this)
+        val bodyWithSig = if (sig.isNotEmpty() && !rawBody.endsWith(sig) && !rawBody.startsWith(NOTE_PREFIX) && !rawBody.startsWith(POLL_PREFIX)) {
+            "$rawBody\n$sig"
+        } else rawBody
+        val prepared = if (smsOnly) RichTextFormatter.stripFormatting(bodyWithSig) else {
+            val withEffect = if (effectPrefix.isNotEmpty() && !bodyWithSig.startsWith(effectPrefix)) "$effectPrefix$bodyWithSig" else bodyWithSig
             if (replyPrefix != null) "$replyPrefix\n$withEffect" else withEffect
         }
 
+        val delaySec = AppPrefs.getSendDelaySeconds(this)
+        if (delaySec > 0) {
+            pendingSendRunnable?.let { floatHandler.removeCallbacks(it) }
+            val restoreText = rawBody
+            messageSentJustNow = true
+            etMessage.text?.clear()
+            AppPrefs.clearDraft(this, key)
+            clearReplyBanner()
+            val run = Runnable {
+                pendingSendRunnable = null
+                executeSmsSend(to, key, prepared, effectPrefix)
+            }
+            pendingSendRunnable = run
+            floatHandler.postDelayed(run, delaySec * 1000L)
+            Snackbar.make(chatRoot, "Sending in ${delaySec}s…", delaySec * 1000)
+                .setAction("UNDO") {
+                    pendingSendRunnable?.let { floatHandler.removeCallbacks(it) }
+                    pendingSendRunnable = null
+                    messageSentJustNow = false
+                    etMessage.setText(restoreText)
+                    etMessage.setSelection(restoreText.length)
+                    Toast.makeText(this, "Send canceled", Toast.LENGTH_SHORT).show()
+                }
+                .show()
+            return
+        }
+        executeSmsSend(to, key, prepared, effectPrefix)
+    }
+
+    private fun executeSmsSend(to: String, key: String, prepared: String, effectPrefix: String) {
         btnSend.isEnabled = false
         executor.execute {
             val res = SmsRepository.sendSms(this, to, prepared, selectedSubId)
@@ -1022,7 +1086,9 @@ class ChatActivity : AppCompatActivity() {
                 btnSend.isEnabled = true
                 if (res.success) {
                     messageSentJustNow = true
-                    etMessage.text?.clear()
+                    if (pendingSendRunnable == null && etMessage.text?.isNotEmpty() == true) {
+                        etMessage.text?.clear()
+                    }
                     AppPrefs.clearDraft(this, key)
                     clearReplyBanner()
                     if (threadAddress.isEmpty()) {
@@ -1285,6 +1351,44 @@ class ChatActivity : AppCompatActivity() {
                 holder.box.translationX = 0f; holder.box.translationY = 0f
             }
 
+            val mediaUriStr = item.mediaUri
+            val isImageMms = item.isMms && !mediaUriStr.isNullOrEmpty() && item.mediaMimeType?.startsWith("image/") == true
+            if (isImageMms && mediaUriStr != null) {
+                holder.mediaImage.visibility = View.VISIBLE
+                holder.mediaImage.tag = mediaUriStr
+                val cached = mmsThumbCache[mediaUriStr]
+                if (cached != null) {
+                    holder.mediaImage.setImageBitmap(cached)
+                } else {
+                    holder.mediaImage.setImageDrawable(null)
+                    executor.execute {
+                        val bmp = MmsReader.decodeThumbnail(contentResolver, mediaUriStr, maxSizePx = 560)
+                        if (bmp != null) {
+                            mmsThumbCache[mediaUriStr] = bmp
+                            runOnUiThread {
+                                if (!isFinishing && !isDestroyed && holder.mediaImage.tag == mediaUriStr) {
+                                    holder.mediaImage.setImageBitmap(bmp)
+                                }
+                            }
+                        }
+                    }
+                }
+                holder.mediaImage.setOnClickListener {
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW).apply {
+                            setDataAndType(Uri.parse(mediaUriStr), item.mediaMimeType ?: "image/*")
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        })
+                    } catch (_: Exception) {
+                        Toast.makeText(this@ChatActivity, "No viewer app found", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            } else {
+                holder.mediaImage.visibility = View.GONE
+                holder.mediaImage.setImageDrawable(null)
+                holder.mediaImage.setOnClickListener(null)
+            }
+
             holder.box.setOnClickListener {
                 when {
                     isInk -> { revealedInkIds.add(item.id); notifyItemChanged(position) }
@@ -1310,6 +1414,7 @@ class ChatActivity : AppCompatActivity() {
             val noteHeader: LinearLayout = v.findViewById(R.id.bubble_note_header)
             val noteIcon: ImageView = v.findViewById(R.id.bubble_note_icon)
             val noteTitle: TextView = v.findViewById(R.id.bubble_note_title)
+            val mediaImage: ImageView = v.findViewById(R.id.bubble_media_image)
             val text: TextView = v.findViewById(R.id.bubble_text)
             val time: TextView = v.findViewById(R.id.bubble_time)
             val receipt: TextView = v.findViewById(R.id.bubble_receipt)

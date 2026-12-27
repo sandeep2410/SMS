@@ -295,6 +295,19 @@
             app:singleSelection="true"
             android:visibility="gone" />
 
+        <!-- Subtle GSM-7 / Unicode SMS character & segment counter -->
+        <TextView
+            android:id="@+id/chat_segment_count"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="end"
+            android:paddingStart="16dp"
+            android:paddingEnd="18dp"
+            android:paddingTop="2dp"
+            android:textColor="@color/gm_text_muted"
+            android:textSize="10.5sp"
+            android:visibility="gone" />
+
         <!-- Bottom Reply Composer (with Voice/Note Mic Button — tap opens sheet, no accidental recording) -->
         <LinearLayout
             android:id="@+id/chat_composer"

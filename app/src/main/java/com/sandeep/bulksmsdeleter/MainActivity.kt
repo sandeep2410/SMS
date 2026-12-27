@@ -827,18 +827,18 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         when {
             permOk && roleOk -> {
                 cardSetup.visibility = View.GONE
-                tvSubtitleMeta.text = if (allSms.isEmpty()) "v3.3 · Swipe sky" else "${displayedRows.size} ${if (groupBySender) "threads" else "msgs"} · v3.3"
+                tvSubtitleMeta.text = if (allSms.isEmpty()) "v3.4 · Swipe sky" else "${displayedRows.size} ${if (groupBySender) "threads" else "msgs"} · v3.4"
             }
             !permOk -> {
                 cardSetup.visibility = View.VISIBLE
-                tvSubtitleMeta.text = "v3.3 · Step 1/2"
+                tvSubtitleMeta.text = "v3.4 · Step 1/2"
                 tvSetupTitle.text = getString(R.string.setup_title)
                 tvSetupDesc.text = "$permLine\n$roleLine\n\nOn Android 13+, if greyed out: App Settings → ⋮ → Allow restricted settings."
                 btnSetupPrimary.text = getString(R.string.btn_grant_perm)
             }
             else -> {
                 cardSetup.visibility = View.VISIBLE
-                tvSubtitleMeta.text = "v3.3 · Step 2/2"
+                tvSubtitleMeta.text = "v3.4 · Step 2/2"
                 tvSetupTitle.text = "Set as default to delete"
                 tvSetupDesc.text = "$permLine\n$roleLine\n\nAndroid requires default SMS status to delete messages."
                 btnSetupPrimary.text = getString(R.string.btn_set_default)
@@ -883,7 +883,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             "Switch Default SMS App"
         )
         MaterialAlertDialogBuilder(this)
-            .setTitle("Security & Tools · v3.3")
+            .setTitle("Security & Tools · v3.4")
             .setItems(items) { _, which ->
                 when (which) {
                     0 -> {
@@ -1138,7 +1138,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             .setItems(labels) { _, which ->
                 val ins = insights[which]
                 when (ins.kind) {
-                    InsightKind.OTP, InsightKind.FLIGHT, InsightKind.BILL -> {
+                    InsightKind.OTP, InsightKind.FLIGHT, InsightKind.BILL, InsightKind.DELIVERY, InsightKind.SPEND -> {
                         val cb = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                         cb?.setPrimaryClip(ClipData.newPlainText(ins.kind.badge, ins.actionValue))
                         Toast.makeText(this, "Copied: ${ins.actionValue}", Toast.LENGTH_SHORT).show()
@@ -1306,7 +1306,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
-                val currentName = "SMS-v3.3-release.apk"
+                val currentName = "SMS-v3.4-release.apk"
                 when {
                     err != null -> {
                         MaterialAlertDialogBuilder(this)
@@ -1321,7 +1321,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     latestApkName != null && latestApkName != currentName -> {
                         MaterialAlertDialogBuilder(this)
                             .setTitle("Update Available")
-                            .setMessage("Found $latestApkName (you have v3.3). Download now?")
+                            .setMessage("Found $latestApkName (you have v3.4). Download now?")
                             .setPositiveButton("Download") { _, _ ->
                                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(latestUrl)))
                             }
@@ -1329,7 +1329,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                             .show()
                     }
                     else -> {
-                        Toast.makeText(this, "You are on the latest version (v3.3)", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, "You are on the latest version (v3.4)", Toast.LENGTH_SHORT).show()
                     }
                 }
             }
@@ -1337,6 +1337,16 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun handleIncomingSendIntent(intent: Intent?) {
+        val shortcut = intent?.getStringExtra("open_shortcut")
+        if (!shortcut.isNullOrEmpty()) {
+            intent.removeExtra("open_shortcut")
+            when (shortcut) {
+                "new_chat" -> startActivity(Intent(this, ChatActivity::class.java))
+                "walkie" -> startActivity(Intent(this, WalkieTalkieActivity::class.java))
+                "settings" -> startActivity(Intent(this, SettingsActivity::class.java))
+            }
+            return
+        }
         val action = intent?.action ?: return
         if (action == Intent.ACTION_SEND || action == Intent.ACTION_SENDTO) {
             val addr = intent.data?.schemeSpecificPart?.substringBefore("?").orEmpty().trim()
@@ -1394,6 +1404,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 if (!silent) setBusy(false)
                 applyFilters()
                 updateSetupCard()
+                SmsWidgetProvider.refreshAll(this)
                 if (error != null && !silent) Toast.makeText(this, error, Toast.LENGTH_LONG).show()
                 if (error == null) autoCleanOldOtpsIfEnabled(loaded)
             }
@@ -1595,7 +1606,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             if (!baseOk) return@filter false
             val granularOk = when (activeGranularFilter) {
                 "LINKS" -> LinkSafety.URL_REGEX.containsMatchIn(item.body)
-                "FILES" -> Regex("(?i)\\.(pdf|docx?|xlsx?|pptx?|zip)|\\b(invoice|statement|receipt|attachment|document|e-bill)\\b").containsMatchIn(item.body)
+                "FILES" -> (item.isMms && !item.mediaUri.isNullOrEmpty()) ||
+                    Regex("(?i)\\.(pdf|docx?|xlsx?|pptx?|zip)|\\b(invoice|statement|receipt|attachment|document|e-bill)\\b").containsMatchIn(item.body)
                 "STARRED" -> starredIds.contains(item.id)
                 else -> true
             }
@@ -1674,7 +1686,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val rowCount = displayedRows.size
 
         if (hasSmsPermissions() && isDefaultSmsApp() && !isBusy) {
-            tvSubtitleMeta.text = if (groupBySender) "$rowCount threads · v3.3" else "$rowCount msgs · v3.3"
+            tvSubtitleMeta.text = if (groupBySender) "$rowCount threads · v3.4" else "$rowCount msgs · v3.4"
         }
 
         if (selCount > 0) {
@@ -1769,6 +1781,6 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         private const val SHAKE_DELTA_THRESHOLD = 9.5f
         private const val SHAKE_COOLDOWN_MS = 650L
         private const val LATEST_APK_FALLBACK_URL =
-            "https://github.com/sandeep2410/SMS/raw/apk-download/SMS-v3.3-release.apk"
+            "https://github.com/sandeep2410/SMS/raw/apk-download/SMS-v3.4-release.apk"
     }
 }

@@ -384,4 +384,22 @@ object AppPrefs {
     }
     fun getPollVote(context: Context, msgId: String): Int = prefs(context).getInt(KEY_POLL_PREFIX + msgId, -1)
     fun setPollVote(context: Context, msgId: String, optionIdx: Int) = prefs(context).edit().putInt(KEY_POLL_PREFIX + msgId, optionIdx).apply()
+
+    // v3.4 Power-user ecosystem prefs: Undo Send delay, SMS signature, Delivery reports, Default SIM
+    private const val KEY_SEND_DELAY_SEC = "key_send_delay_sec"
+    private const val KEY_SMS_SIGNATURE = "key_sms_signature"
+    private const val KEY_DELIVERY_REPORTS = "key_delivery_reports"
+    private const val KEY_DEFAULT_SUB_ID = "key_default_sub_id"
+
+    fun getSendDelaySeconds(context: Context): Int = prefs(context).getInt(KEY_SEND_DELAY_SEC, 0).coerceIn(0, 10)
+    fun setSendDelaySeconds(context: Context, seconds: Int) = prefs(context).edit().putInt(KEY_SEND_DELAY_SEC, seconds.coerceIn(0, 10)).apply()
+
+    fun getSmsSignature(context: Context): String = prefs(context).getString(KEY_SMS_SIGNATURE, "")?.trim().orEmpty()
+    fun setSmsSignature(context: Context, sig: String) = prefs(context).edit().putString(KEY_SMS_SIGNATURE, sig.trim().take(60)).apply()
+
+    fun isDeliveryReportsEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_DELIVERY_REPORTS, true)
+    fun setDeliveryReportsEnabled(context: Context, enabled: Boolean) = prefs(context).edit().putBoolean(KEY_DELIVERY_REPORTS, enabled).apply()
+
+    fun getDefaultSimSubId(context: Context): Int = prefs(context).getInt(KEY_DEFAULT_SUB_ID, -1)
+    fun setDefaultSimSubId(context: Context, subId: Int) = prefs(context).edit().putInt(KEY_DEFAULT_SUB_ID, subId).apply()
 }

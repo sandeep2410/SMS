@@ -11,7 +11,11 @@ data class SmsItem(
     val type: Int = 1, // 1 = received (inbox), 2 = sent
     val isRead: Boolean = true,
     val displayName: String = address,
-    val status: Int = -1 // Telephony.Sms.STATUS_* (-1=none, 0=complete/delivered, 32=pending, 64=failed)
+    val status: Int = -1, // Telephony.Sms.STATUS_* (-1=none, 0=complete/delivered, 32=pending, 64=failed)
+    val isMms: Boolean = false,
+    val mediaUri: String? = null,
+    val mediaMimeType: String? = null,
+    val mediaName: String? = null
 )
 
 data class SmsRow(
