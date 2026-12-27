@@ -169,6 +169,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private var autoPrompted = false
     private var appUnlockedThisSession = false
     private var hadLoadedOnce = false
+    private var autoCleanOtpDone = false
     private var pendingBackupPassphrase: String? = null
 
     private val lockedChatsLauncher =
@@ -693,7 +694,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             chipGroupCategory.addView(chip)
         }
         if (FeatureFlags.DATE_AND_GRANULAR_SEARCH) {
-            listOf("LINKS" to "Links", "FILES" to "Files/PDFs", "STARRED" to "★ Starred").forEach { (key, label) ->
+            listOf("LINKS" to "Links", "FILES" to "Files", "STARRED" to "Starred", "ARCHIVE" to "Archive", "SPAM" to "Spam").forEach { (key, label) ->
                 chipGroupCategory.addView(makePillChip(label, activeGranularFilter == key) {
                     activeCategory = SmsClassifier.CAT_ALL
                     activeFolderId = null
@@ -704,7 +705,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
         if (FeatureFlags.CUSTOM_FOLDERS) {
             FoldersDb.get(this).getAllFolders().forEach { folder ->
-                chipGroupCategory.addView(makePillChip("📁 ${folder.name}", activeFolderId == folder.id) {
+                chipGroupCategory.addView(makePillChip(folder.name, activeFolderId == folder.id) {
                     activeCategory = SmsClassifier.CAT_ALL
                     activeGranularFilter = null
                     activeFolderId = folder.id
@@ -826,18 +827,18 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         when {
             permOk && roleOk -> {
                 cardSetup.visibility = View.GONE
-                tvSubtitleMeta.text = if (allSms.isEmpty()) "v3.2 · Swipe sky" else "${displayedRows.size} ${if (groupBySender) "threads" else "msgs"} · v3.2"
+                tvSubtitleMeta.text = if (allSms.isEmpty()) "v3.3 · Swipe sky" else "${displayedRows.size} ${if (groupBySender) "threads" else "msgs"} · v3.3"
             }
             !permOk -> {
                 cardSetup.visibility = View.VISIBLE
-                tvSubtitleMeta.text = "v3.2 · Step 1/2"
+                tvSubtitleMeta.text = "v3.3 · Step 1/2"
                 tvSetupTitle.text = getString(R.string.setup_title)
                 tvSetupDesc.text = "$permLine\n$roleLine\n\nOn Android 13+, if greyed out: App Settings → ⋮ → Allow restricted settings."
                 btnSetupPrimary.text = getString(R.string.btn_grant_perm)
             }
             else -> {
                 cardSetup.visibility = View.VISIBLE
-                tvSubtitleMeta.text = "v3.2 · Step 2/2"
+                tvSubtitleMeta.text = "v3.3 · Step 2/2"
                 tvSetupTitle.text = "Set as default to delete"
                 tvSetupDesc.text = "$permLine\n$roleLine\n\nAndroid requires default SMS status to delete messages."
                 btnSetupPrimary.text = getString(R.string.btn_set_default)
@@ -882,7 +883,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             "Switch Default SMS App"
         )
         MaterialAlertDialogBuilder(this)
-            .setTitle("Security & Tools · v3.2")
+            .setTitle("Security & Tools · v3.3")
             .setItems(items) { _, which ->
                 when (which) {
                     0 -> {
@@ -976,43 +977,31 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val info = AppPrefs.themeInfo(themeMode)
         val density = resources.displayMetrics.density
         val isLight = info.isLight
-        tvThemeToast.text = "✦ ${info.label}  (${AppPrefs.themeIndexDisplay(themeMode)})"
-        tvThemeToast.setTextColor(Color.parseColor(if (isLight) "#0F172A" else "#FFFFFF"))
+        tvThemeToast.text = "${info.label}  ·  ${AppPrefs.themeIndexDisplay(themeMode)}"
+        tvThemeToast.setTextColor(Color.parseColor(if (isLight) "#151E2B" else "#ECEEF2"))
         tvThemeToast.background = GradientDrawable().apply {
-            cornerRadius = 20f * density
-            setColor(Color.parseColor(if (isLight) "#EEFFFFFF" else "#CC101420"))
-            setStroke((1f * density).toInt().coerceAtLeast(1), themeAccentColor())
+            cornerRadius = 18f * density
+            setColor(Color.parseColor(if (isLight) "#F2FFFFFF" else "#E6111419"))
+            setStroke((0.8f * density).toInt().coerceAtLeast(1), Color.parseColor(if (isLight) "#22000000" else "#33FFFFFF"))
         }
         tvThemeToast.visibility = View.VISIBLE
         tvThemeToast.animate().cancel()
-        tvThemeToast.translationY = -12f
+        tvThemeToast.translationY = -8f
         tvThemeToast.alpha = 0f
-        tvThemeToast.animate().alpha(1f).translationY(0f).setDuration(190L).start()
+        tvThemeToast.animate().alpha(1f).translationY(0f).setDuration(180L).start()
         floatHandler.removeCallbacks(toastHideRunnable)
-        floatHandler.postDelayed(toastHideRunnable, 1250L)
+        floatHandler.postDelayed(toastHideRunnable, 1200L)
     }
 
-    private fun themeAccentColor(): Int = Color.parseColor(
-        when (themeMode) {
-            AppPrefs.THEME_AURORA -> "#34D399"
-            AppPrefs.THEME_CRIMSON -> "#FB7185"
-            AppPrefs.THEME_OCEAN -> "#22D3EE"
-            AppPrefs.THEME_GOLD -> "#FBBF24"
-            AppPrefs.THEME_NEBULA -> "#A78BFA"
-            AppPrefs.THEME_LIGHT -> "#0F5C6E"
-            else -> "#7DD3FC"
-        }
-    )
+    private fun themeAccentColor(): Int = Color.parseColor(AppPrefs.accentHex(themeMode))
 
     private fun themeDisplayName(mode: String): String = AppPrefs.themeInfo(mode).label
 
     private fun showThemePicker() {
-        val labels = AppPrefs.ALL_THEMES.map { t ->
-            if (t.isCosmic) "${t.label} (floating + shake)" else t.label
-        }.toTypedArray()
+        val labels = AppPrefs.ALL_THEMES.map { it.label }.toTypedArray()
         val currentIdx = AppPrefs.ALL_THEMES.indexOfFirst { it.id == themeMode }.coerceAtLeast(0)
         MaterialAlertDialogBuilder(this)
-            .setTitle("Choose Theme (or swipe sky)")
+            .setTitle("Theme")
             .setSingleChoiceItems(labels, currentIdx) { dialog, which ->
                 themeMode = AppPrefs.ALL_THEMES[which].id
                 AppPrefs.setThemeMode(this, themeMode)
@@ -1036,38 +1025,27 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
         rootLayout.setBackgroundColor(
             when (themeMode) {
-                AppPrefs.THEME_LIGHT -> Color.parseColor("#F3F6F8")
-                AppPrefs.THEME_DARK -> Color.parseColor("#0A0D10")
+                AppPrefs.THEME_SILVER -> Color.parseColor("#F4F5F7")
+                AppPrefs.THEME_GRAPHITE -> Color.parseColor("#111418")
                 else -> Color.BLACK
             }
         )
 
         val pillBg = when {
             isLight -> Color.WHITE
-            themeMode == AppPrefs.THEME_GALAXY -> Color.parseColor("#B80C0C12")
-            themeMode == AppPrefs.THEME_AURORA -> Color.parseColor("#B8061614")
-            themeMode == AppPrefs.THEME_CRIMSON -> Color.parseColor("#B81A070F")
-            themeMode == AppPrefs.THEME_OCEAN -> Color.parseColor("#B8051526")
-            themeMode == AppPrefs.THEME_GOLD -> Color.parseColor("#B8120E05")
-            themeMode == AppPrefs.THEME_NEBULA -> Color.parseColor("#B8101633")
-            else -> Color.parseColor("#181E23")
+            themeMode == AppPrefs.THEME_GRAPHITE -> Color.parseColor("#181C22")
+            isCosmic -> Color.parseColor("#D90C0F14")
+            else -> Color.parseColor("#0F1217")
         }
-        val pillStroke = Color.parseColor(
-            when {
-                isLight -> "#D0DCE0"
-                themeMode == AppPrefs.THEME_GALAXY -> "#38FFFFFF"
-                isCosmic -> "#507DD3FC"
-                else -> "#2E3840"
-            }
-        )
+        val pillStroke = Color.parseColor(if (isLight) "#1A000000" else "#26FFFFFF")
         headerSearch.background = GradientDrawable().apply {
-            cornerRadius = 28f * density
+            cornerRadius = 26f * density
             setColor(pillBg)
-            setStroke((1f * density).toInt().coerceAtLeast(1), pillStroke)
+            setStroke((0.8f * density).toInt().coerceAtLeast(1), pillStroke)
         }
 
-        val primaryText = Color.parseColor(if (isLight) "#142026" else "#F5F8FF")
-        val secondaryText = Color.parseColor(if (isLight) "#52656D" else "#A2B0C7")
+        val primaryText = Color.parseColor(if (isLight) "#151E2B" else "#ECEEF2")
+        val secondaryText = Color.parseColor(if (isLight) "#647080" else "#8D94A1")
         tvTitleMain.setTextColor(primaryText)
         if (FeatureFlags.WALLPAPERS_AND_FONTS) {
             AppPrefs.applyGlobalFont(tvTitleMain, this, android.graphics.Typeface.BOLD)
@@ -1090,13 +1068,13 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         btnAi.visibility = if (AppPrefs.isSmartInsightsEnabled(this)) View.VISIBLE else View.GONE
 
         fabPair.background = GradientDrawable().apply {
-            cornerRadius = 28f * density
+            cornerRadius = 26f * density
             setColor(pillBg)
-            setStroke((1f * density).toInt().coerceAtLeast(1), pillStroke)
+            setStroke((0.8f * density).toInt().coerceAtLeast(1), pillStroke)
         }
         btnFabSearch.setTextColor(primaryText)
         btnFabSearch.iconTint = ColorStateList.valueOf(primaryText)
-        fabPairDivider.setBackgroundColor(Color.parseColor(if (isLight) "#22000000" else "#33FFFFFF"))
+        fabPairDivider.setBackgroundColor(Color.parseColor(if (isLight) "#18000000" else "#22FFFFFF"))
 
         if (isCosmic) {
             galaxyView.visibility = View.VISIBLE
@@ -1146,7 +1124,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val insights = SmartContextExtractor.index(allSms)
         if (insights.isEmpty()) {
             MaterialAlertDialogBuilder(this)
-                .setTitle("✨ Smart Assistant (Local)")
+                .setTitle("Smart Assistant (Local)")
                 .setMessage("No codes, trips, bills, or plans detected yet.\nAll scanning happens strictly on your phone.")
                 .setPositiveButton("OK", null)
                 .show()
@@ -1156,7 +1134,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             "[${ins.kind.badge}] ${ins.title}\n${ins.detail}"
         }.toTypedArray()
         MaterialAlertDialogBuilder(this)
-            .setTitle("✨ Smart Insights · ${insights.size} found")
+            .setTitle("Smart Insights · ${insights.size} found")
             .setItems(labels) { _, which ->
                 val ins = insights[which]
                 when (ins.kind) {
@@ -1328,7 +1306,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
-                val currentName = "SMS-v3.2-release.apk"
+                val currentName = "SMS-v3.3-release.apk"
                 when {
                     err != null -> {
                         MaterialAlertDialogBuilder(this)
@@ -1343,7 +1321,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     latestApkName != null && latestApkName != currentName -> {
                         MaterialAlertDialogBuilder(this)
                             .setTitle("Update Available")
-                            .setMessage("Found $latestApkName (you have v3.2). Download now?")
+                            .setMessage("Found $latestApkName (you have v3.3). Download now?")
                             .setPositiveButton("Download") { _, _ ->
                                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(latestUrl)))
                             }
@@ -1351,7 +1329,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                             .show()
                     }
                     else -> {
-                        Toast.makeText(this, "You are on the latest version (v3.2)", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, "You are on the latest version (v3.3)", Toast.LENGTH_SHORT).show()
                     }
                 }
             }
@@ -1417,6 +1395,33 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 applyFilters()
                 updateSetupCard()
                 if (error != null && !silent) Toast.makeText(this, error, Toast.LENGTH_LONG).show()
+                if (error == null) autoCleanOldOtpsIfEnabled(loaded)
+            }
+        }
+    }
+
+    private fun autoCleanOldOtpsIfEnabled(messages: List<SmsItem>) {
+        if (autoCleanOtpDone || isBusy || !isDefaultSmsApp() || !AppPrefs.isAutoCleanOtpEnabled(this)) return
+        autoCleanOtpDone = true
+        val pinned = AppPrefs.getPinnedKeys(this)
+        val cutoff = System.currentTimeMillis() - 24L * 3_600_000L
+        val idsToClean = messages
+            .filter {
+                it.category == SmsClassifier.CAT_OTP &&
+                    it.dateMillis in 1..cutoff &&
+                    SmsClassifier.normalizeSenderKey(it.address) !in pinned
+            }
+            .map { it.id }
+            .distinct()
+        if (idsToClean.isEmpty()) return
+        ioExecutor.execute {
+            val res = SmsRepository.deleteMessages(contentResolver, idsToClean) { _, _ -> }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (res.deletedCount > 0) {
+                    Toast.makeText(this, "Auto-cleaned ${res.deletedCount} old OTP${if (res.deletedCount == 1) "" else "s"}", Toast.LENGTH_SHORT).show()
+                    loadSmsMessages(silent = true)
+                }
             }
         }
     }
@@ -1425,23 +1430,28 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val db = FoldersDb.get(this)
         val folders = db.getAllFolders()
         val lockedCount = AppPrefs.getLockedKeys(this).size
+        val archivedCount = AppPrefs.getArchivedKeys(this).size
         val items = mutableListOf(
-            "+ Create new folder",
-            "🔒 Locked Chats ($lockedCount)"
+            "New folder",
+            "Locked Chats ($lockedCount)",
+            "Archived ($archivedCount)",
+            "Spam & Blocked"
         )
-        items.addAll(folders.map { "📁 ${it.name}" + if (it.ruleKeywords.isNotBlank()) " · rule" else "" })
+        items.addAll(folders.map { it.name + if (it.ruleKeywords.isNotBlank()) "  ·  rule" else "" })
 
         MaterialAlertDialogBuilder(this)
-            .setTitle("Folders & Locked Chats")
+            .setTitle("Folders")
             .setItems(items.toTypedArray()) { _, which ->
                 when (which) {
                     0 -> showCreateFolderDialog()
                     1 -> openLockedChatsWithAuth()
+                    2 -> { activeGranularFilter = "ARCHIVE"; activeCategory = SmsClassifier.CAT_ALL; activeFolderId = null; setupCategoryChips(); applyFilters() }
+                    3 -> { activeGranularFilter = "SPAM"; activeCategory = SmsClassifier.CAT_ALL; activeFolderId = null; setupCategoryChips(); applyFilters() }
                     else -> {
-                        val f = folders[which - 2]
+                        val f = folders[which - 4]
                         MaterialAlertDialogBuilder(this)
-                            .setTitle("Folder: ${f.name}")
-                            .setItems(arrayOf("Open folder", "Rename / edit rule", "Move up", "Move down", "Delete folder")) { _, act ->
+                            .setTitle(f.name)
+                            .setItems(arrayOf("Open folder", "Rename / color / rule", "Move up", "Move down", "Delete folder")) { _, act ->
                                 when (act) {
                                     0 -> {
                                         activeFolderId = f.id
@@ -1474,18 +1484,23 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val pad = (18 * resources.displayMetrics.density).toInt()
         val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad / 2, pad, 0) }
         val etName = EditText(this).apply { hint = "Folder name (e.g. Bills, Travel)" }
-        val etRule = EditText(this).apply { hint = "Auto-match words (comma separated, optional)" }
+        val etRule = EditText(this).apply { hint = "Auto-match keywords (comma-separated)" }
         wrap.addView(etName); wrap.addView(etRule)
         MaterialAlertDialogBuilder(this)
             .setTitle("New Folder")
             .setView(wrap)
-            .setPositiveButton("Create") { _, _ ->
+            .setPositiveButton("Next: Color") { _, _ ->
                 val name = etName.text?.toString()?.trim().orEmpty()
-                if (name.isNotEmpty()) {
-                    FoldersDb.get(this).createFolder(name, themeAccentHex(), etRule.text?.toString().orEmpty())
-                    setupCategoryChips()
-                    Toast.makeText(this, "Created folder \"$name\"", Toast.LENGTH_SHORT).show()
-                }
+                if (name.isEmpty()) return@setPositiveButton
+                val rule = etRule.text?.toString().orEmpty()
+                val colors = AppPrefs.FOLDER_COLORS
+                MaterialAlertDialogBuilder(this)
+                    .setTitle("Folder Color")
+                    .setItems(colors.map { it.second }.toTypedArray()) { _, cIdx ->
+                        FoldersDb.get(this).createFolder(name, colors[cIdx].first, rule)
+                        setupCategoryChips()
+                        Toast.makeText(this, "Created \"$name\"", Toast.LENGTH_SHORT).show()
+                    }.show()
             }
             .setNegativeButton("Cancel", null)
             .show()
@@ -1495,7 +1510,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val pad = (18 * resources.displayMetrics.density).toInt()
         val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad / 2, pad, 0) }
         val etName = EditText(this).apply { setText(folder.name); hint = "Folder name" }
-        val etRule = EditText(this).apply { setText(folder.ruleKeywords); hint = "Auto-match words (comma separated)" }
+        val etRule = EditText(this).apply { setText(folder.ruleKeywords); hint = "Auto-match keywords (comma-separated)" }
         wrap.addView(etName); wrap.addView(etRule)
         MaterialAlertDialogBuilder(this)
             .setTitle("Edit Folder")
@@ -1505,17 +1520,17 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 setupCategoryChips()
                 applyFilters()
             }
+            .setNeutralButton("Color") { _, _ ->
+                val colors = AppPrefs.FOLDER_COLORS
+                MaterialAlertDialogBuilder(this)
+                    .setTitle("Folder Color")
+                    .setItems(colors.map { it.second }.toTypedArray()) { _, cIdx ->
+                        FoldersDb.get(this).renameFolder(folder.id, etName.text?.toString().orEmpty().ifBlank { folder.name }, colors[cIdx].first, etRule.text?.toString().orEmpty())
+                        setupCategoryChips()
+                    }.show()
+            }
             .setNegativeButton("Cancel", null)
             .show()
-    }
-
-    private fun themeAccentHex(): String = when (themeMode) {
-        AppPrefs.THEME_AURORA -> "#34D399"
-        AppPrefs.THEME_CRIMSON -> "#FB7185"
-        AppPrefs.THEME_OCEAN -> "#22D3EE"
-        AppPrefs.THEME_GOLD -> "#FBBF24"
-        AppPrefs.THEME_NEBULA -> "#A78BFA"
-        else -> "#7DD3FC"
     }
 
     private fun openLockedChatsWithAuth() {
@@ -1526,7 +1541,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private fun showLockedChatsDialog() {
         val lockedKeys = AppPrefs.getLockedKeys(this)
         if (lockedKeys.isEmpty()) {
-            Toast.makeText(this, "No locked chats yet. Open any chat → Options → Move to Locked Chats.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "No locked chats. Open any chat → Options → Move to Locked Chats.", Toast.LENGTH_LONG).show()
             return
         }
         val arr = lockedKeys.sorted().toTypedArray()
@@ -1534,7 +1549,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             allSms.firstOrNull { SmsClassifier.normalizeSenderKey(it.address) == key }?.displayName ?: key
         }.toTypedArray()
         MaterialAlertDialogBuilder(this)
-            .setTitle("🔒 Locked Chats (${arr.size})")
+            .setTitle("Locked Chats (${arr.size})")
             .setItems(labels) { _, which ->
                 val addr = allSms.firstOrNull { SmsClassifier.normalizeSenderKey(it.address) == arr[which] }?.address ?: arr[which]
                 startActivity(Intent(this, ChatActivity::class.java).apply { putExtra(ChatActivity.EXTRA_ADDRESS, addr) })
@@ -1547,12 +1562,24 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val query = etSearch.text?.toString().orEmpty()
         val now = System.currentTimeMillis()
         val pinnedKeys = AppPrefs.getPinnedKeys(this)
+        val archivedKeys = AppPrefs.getArchivedKeys(this)
         val lockedKeys = if (FeatureFlags.LOCKED_CHATS_AND_PRIVACY) AppPrefs.getLockedKeys(this) else emptySet()
         val starredIds = if (activeGranularFilter == "STARRED") AppPrefs.getStarredIds(this) else emptySet()
-        val visibleSms = allSms.filter { !lockedKeys.contains(SmsClassifier.normalizeSenderKey(it.address)) }
 
-        // Update horizontal pinned avatars row (#1)
-        val pinnedRows = if (pinnedKeys.isNotEmpty() && visibleSms.isNotEmpty()) {
+        val visibleSms = when (activeGranularFilter) {
+            "ARCHIVE" -> allSms.filter { archivedKeys.contains(SmsClassifier.normalizeSenderKey(it.address)) }
+            "SPAM" -> allSms.filter {
+                AppPrefs.isBlocked(this, it.address) || AppPrefs.matchesSpamKeyword(this, it.address, it.body)
+            }
+            else -> allSms.filter { item ->
+                val sk = SmsClassifier.normalizeSenderKey(item.address)
+                !lockedKeys.contains(sk) && !archivedKeys.contains(sk) &&
+                    !AppPrefs.isBlocked(this, item.address) && !AppPrefs.matchesSpamKeyword(this, item.address, item.body)
+            }
+        }
+
+        // Update horizontal pinned avatars row
+        val pinnedRows = if (activeGranularFilter == null && activeFolderId == null && pinnedKeys.isNotEmpty() && visibleSms.isNotEmpty()) {
             SmsClassifier.groupRowsBySender(visibleSms, pinnedKeys).filter { it.isPinned }
         } else {
             emptyList()
@@ -1647,7 +1674,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val rowCount = displayedRows.size
 
         if (hasSmsPermissions() && isDefaultSmsApp() && !isBusy) {
-            tvSubtitleMeta.text = if (groupBySender) "$rowCount threads · v3.2" else "$rowCount msgs · v3.2"
+            tvSubtitleMeta.text = if (groupBySender) "$rowCount threads · v3.3" else "$rowCount msgs · v3.3"
         }
 
         if (selCount > 0) {
@@ -1742,6 +1769,6 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         private const val SHAKE_DELTA_THRESHOLD = 9.5f
         private const val SHAKE_COOLDOWN_MS = 650L
         private const val LATEST_APK_FALLBACK_URL =
-            "https://github.com/sandeep2410/SMS/raw/apk-download/SMS-v3.2-release.apk"
+            "https://github.com/sandeep2410/SMS/raw/apk-download/SMS-v3.3-release.apk"
     }
 }

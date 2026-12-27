@@ -23,7 +23,7 @@ SMS (`com.sandeep.bulksmsdeleter`) is an independent, on-device Android utility 
 
 ## 4. User Responsibility
 - Message deletion is permanent and irreversible. Always review selected messages before confirming deletion.
-- This app is an independent project and is **not affiliated with, endorsed by, or copied from Google or Google Messages**.
+- This app is an independent project and is **not affiliated with, endorsed by, or sponsored by any third-party messaging provider or device manufacturer**.
 
 ## 5. Contact
 For questions or issues, open an issue in the repository: https://github.com/sandeep2410/SMS/issues

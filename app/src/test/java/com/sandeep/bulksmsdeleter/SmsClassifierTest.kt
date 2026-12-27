@@ -152,18 +152,21 @@ class SmsClassifierTest {
 
     @Test
     fun cyclesAllThemesForwardAndBackward() {
-        assertEquals(8, AppPrefs.ALL_THEMES.size)
-        assertEquals(AppPrefs.THEME_GALAXY, AppPrefs.ALL_THEMES.first().id)
+        assertEquals(6, AppPrefs.ALL_THEMES.size)
+        assertEquals(AppPrefs.THEME_OBSIDIAN, AppPrefs.ALL_THEMES.first().id)
+        assertFalse(AppPrefs.isCosmicTheme(AppPrefs.THEME_OBSIDIAN))
         assertTrue(AppPrefs.isCosmicTheme(AppPrefs.THEME_GALAXY))
-        assertTrue(AppPrefs.isLightTheme(AppPrefs.THEME_LIGHT))
-        assertFalse(AppPrefs.isCosmicTheme(AppPrefs.THEME_DARK))
-        assertFalse(AppPrefs.isCosmicTheme(AppPrefs.THEME_LIGHT))
+        assertTrue(AppPrefs.isLightTheme(AppPrefs.THEME_SILVER))
+        assertFalse(AppPrefs.isCosmicTheme(AppPrefs.THEME_GRAPHITE))
+        assertFalse(AppPrefs.isCosmicTheme(AppPrefs.THEME_SILVER))
+        assertEquals(AppPrefs.THEME_OBSIDIAN, AppPrefs.themeInfo("dark").id)
+        assertEquals(AppPrefs.THEME_SILVER, AppPrefs.themeInfo("light").id)
 
-        var cur = AppPrefs.THEME_GALAXY
+        var cur = AppPrefs.THEME_OBSIDIAN
         repeat(AppPrefs.ALL_THEMES.size) { cur = AppPrefs.nextTheme(cur, 1) }
-        assertEquals(AppPrefs.THEME_GALAXY, cur)
+        assertEquals(AppPrefs.THEME_OBSIDIAN, cur)
 
-        val prev = AppPrefs.nextTheme(AppPrefs.THEME_GALAXY, -1)
+        val prev = AppPrefs.nextTheme(AppPrefs.THEME_OBSIDIAN, -1)
         assertEquals(AppPrefs.ALL_THEMES.last().id, prev)
     }
 

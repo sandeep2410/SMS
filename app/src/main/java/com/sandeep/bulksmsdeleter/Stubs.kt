@@ -88,7 +88,8 @@ class SmsReceiver : BroadcastReceiver() {
     ) {
         if (!AppPrefs.isNotificationsEnabled(context)) return
         if (AppPrefs.isBlocked(context, sender)) return
-        // #6 Mute Work thread notifications outside configured Work Hours
+        if (AppPrefs.matchesSpamKeyword(context, sender, body)) return
+        // Mute Work thread notifications outside configured Work Hours
         if (FeatureFlags.WORK_PROFILE_SCHEDULE &&
             AppPrefs.isWorkScheduleEnabled(context) &&
             FoldersDb.get(context).isWorkSender(sender, body) &&
@@ -134,6 +135,28 @@ class SmsReceiver : BroadcastReceiver() {
 
             if (showPreview) {
                 builder.setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            }
+
+            // Inline Reply action (RemoteInput)
+            if (!isLockedOrHidden) {
+                val remoteInput = androidx.core.app.RemoteInput.Builder(DirectReplyReceiver.KEY_TEXT_REPLY)
+                    .setLabel("Reply")
+                    .build()
+                val replyIntent = Intent(context, DirectReplyReceiver::class.java).apply {
+                    putExtra(DirectReplyReceiver.EXTRA_SENDER, sender)
+                    putExtra(DirectReplyReceiver.EXTRA_NOTIF_ID, notifId)
+                }
+                val replyFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+                } else {
+                    PendingIntent.FLAG_UPDATE_CURRENT
+                }
+                val replyPending = PendingIntent.getBroadcast(context, reqCode + 11, replyIntent, replyFlags)
+                builder.addAction(
+                    NotificationCompat.Action.Builder(0, "Reply", replyPending)
+                        .addRemoteInput(remoteInput)
+                        .build()
+                )
             }
 
             if (AppPrefs.isNotifMarkReadEnabled(context)) {

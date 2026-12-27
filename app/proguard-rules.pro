@@ -16,6 +16,10 @@
 -keep class com.sandeep.bulksmsdeleter.SmartInsight { *; }
 -keep public class com.sandeep.bulksmsdeleter.OtpCopyReceiver { *; }
 -keep public class com.sandeep.bulksmsdeleter.MarkReadReceiver { *; }
+-keep public class com.sandeep.bulksmsdeleter.DirectReplyReceiver { *; }
+-keep public class com.sandeep.bulksmsdeleter.SmsStatusReceiver { *; }
+-keep public class com.sandeep.bulksmsdeleter.ScheduledSmsReceiver { *; }
+-keep class com.sandeep.bulksmsdeleter.ScheduledSms { *; }
 -keep public class com.sandeep.bulksmsdeleter.SmsReceiver { *; }
 -keep public class com.sandeep.bulksmsdeleter.MmsReceiver { *; }
 -keep public class com.sandeep.bulksmsdeleter.HeadlessSmsSendService { *; }

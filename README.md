@@ -2,29 +2,40 @@
 
 An independent, privacy-first Android app for categorizing, grouping, swiping to delete, and bulk-deleting SMS messages—plus an offline **AES-256-GCM encrypted Walkie-Talkie** for nearby phones running the same app on Wi-Fi or mobile hotspot.
 
-## Direct APK Download (v3.2 — Latest, Signed Release, API 35)
+## Direct APK Download (v3.3 — Latest, Signed Release, API 35)
 
-- **Download APK directly:** [SMS-v3.2-release.apk](https://github.com/sandeep2410/SMS/raw/apk-download/SMS-v3.2-release.apk)
+- **Download APK directly:** [SMS-v3.3-release.apk](https://github.com/sandeep2410/SMS/raw/apk-download/SMS-v3.3-release.apk)
 - **Store Assets:** [icon_512x512.png](./store-assets/icon_512x512.png) · [feature_graphic_1024x500.png](./store-assets/feature_graphic_1024x500.png)
 - **GitHub Actions Build (APK + AAB):** [Actions → Build & Test APK](https://github.com/sandeep2410/SMS/actions)
-- **Privacy Policy:** [PRIVACY_POLICY.md](./PRIVACY_POLICY.md) · **License:** [MIT](./LICENSE)
-- **App Name:** `SMS` · **Package ID:** `com.sandeep.bulksmsdeleter` · **Version:** `3.2` (`versionCode 12`) · **Android:** `8.0+` (API 26–35)
+- **Privacy Policy:** [PRIVACY_POLICY.md](./PRIVACY_POLICY.md) · **License:** [MIT](./LICENSE) · **Notices:** [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)
+- **App Name:** `SMS` · **Package ID:** `com.sandeep.bulksmsdeleter` · **Version:** `3.3` (`versionCode 13`) · **Android:** `8.0+` (API 26–35)
 
 ---
 
 ## Install Guide & Free Store Publishing
 
-1. **Upgrading from v2.6 or earlier?** Uninstall the older debug-signed app once, then install `SMS-v3.2-release.apk` (v2.7+ uses a real 2048-bit RSA release signing key).
+1. **Upgrading from v2.6 or earlier?** Uninstall the older debug-signed app once, then install `SMS-v3.3-release.apk` (v2.7+ uses a real 2048-bit RSA release signing key).
 2. **If Google Play Protect warns:** Tap **More details → Install anyway**.
 3. **If SMS permissions are greyed out (Android 13+):** **App Settings → ⋮ → Allow restricted settings**, then allow SMS access & set default SMS app.
 4. **Free app stores ready for this signed APK:**
    - **Indus Appstore** (India / PhonePe), **Samsung Galaxy Store**, **Amazon Appstore**, and **F-Droid**.
-   - Upload `SMS-v3.2-release.apk`, `store-assets/icon_512x512.png`, `store-assets/feature_graphic_1024x500.png`, and [PRIVACY_POLICY.md](./PRIVACY_POLICY.md).
+   - Upload `SMS-v3.3-release.apk`, `store-assets/icon_512x512.png`, `store-assets/feature_graphic_1024x500.png`, and [PRIVACY_POLICY.md](./PRIVACY_POLICY.md).
    - **Important:** Back up your private release keystore (`sms-release.jks`) off GitHub—you need the same key for future store updates.
 
 ---
 
 ## All Updates & Fixes
+
+### v3.3 (Obsidian Steel Redesign & Core Messaging Upgrades)
+- **Original Obsidian Steel UI & Vector Icon:** Mature, calm **Obsidian Steel** default palette (plus *Brushed Graphite*, *Frosted Silver*, *Black Starlight*, *Midnight Sapphire*, and *Slate Pine*), flat edge-to-edge rows with `0.75dp` hairline dividers, muted mineral tags, matte charcoal / steel-navy chat bubbles, zero emoji clutter, plus a **100% original geometric vector app icon & monochrome themed icon** (replacing the previous AI-generated icon).
+- **Restore Encrypted Backup (`.smsenc`):** Import & decrypt local AES-256-GCM backups with automatic duplicate skipping, plus spam keywords and quick-reply templates included.
+- **Inline Notification Reply:** Reply directly from the notification shade (`RemoteInput`, hidden for locked/hidden-preview senders).
+- **Real Sent / Delivered / Failed Callbacks & Retry:** Live `SmsManager` `sentIntent` / `deliveryIntent` status updates with **Retry sending** for failed SMS.
+- **Auto-Saved Drafts:** Compose drafts save automatically on pause, show `Draft:` in the inbox, and clear on send.
+- **Scheduled SMS:** Long-press **Send** to schedule messages locally via `AlarmManager` (manage or cancel in Settings).
+- **Quick Reply Templates & Forward:** Reusable templates in the Attach sheet + **Forward message** in the floating long-press menu.
+- **Archive, Spam Keywords, Auto-Clean OTPs & Work Hours:** Archive/unarchive threads, mute/filter custom spam keywords, optional auto-clean for unpinned OTPs > 24h, and custom **Work Hours** start/end time picker.
+- **Contact Photos & Folder Colors:** Real contact avatar thumbnails + 6 muted color options for custom folders.
 
 ### v3.2 (Settings, Mark as Read, Folders, Markdown, Effects, Date Jump, Wallpapers, Fonts, Polls, Locked Chats, Link Shield & Smart Assistant)
 - **Feature Flags (`FeatureFlags.kt`):** Clean local flag config gating each differentiator independently (`MULTI_DEVICE_SYNC = false` — requires an external server).

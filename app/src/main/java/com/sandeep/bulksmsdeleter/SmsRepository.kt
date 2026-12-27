@@ -1,9 +1,11 @@
 package com.sandeep.bulksmsdeleter
 
 import android.Manifest
+import android.app.PendingIntent
 import android.content.ContentResolver
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -27,6 +29,12 @@ data class SendResult(
     val error: String? = null
 )
 
+data class RestoreResult(
+    val importedCount: Int,
+    val skippedCount: Int,
+    val totalInFile: Int
+)
+
 data class SimChoice(
     val subscriptionId: Int,
     val label: String
@@ -35,9 +43,11 @@ data class SimChoice(
 object SmsRepository {
 
     private val contactCache = ConcurrentHashMap<String, String>()
+    private val photoCache = ConcurrentHashMap<String, String>()
 
     fun clearContactCache() {
         contactCache.clear()
+        photoCache.clear()
     }
 
     fun resolveContactName(context: Context, address: String): String {
@@ -54,10 +64,14 @@ object SmsRepository {
             val uri = Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(address))
             val name = context.contentResolver.query(
                 uri,
-                arrayOf(ContactsContract.PhoneLookup.DISPLAY_NAME),
+                arrayOf(ContactsContract.PhoneLookup.DISPLAY_NAME, ContactsContract.PhoneLookup.PHOTO_THUMBNAIL_URI),
                 null, null, null
             )?.use { c ->
-                if (c.moveToFirst()) c.getString(0) else null
+                if (c.moveToFirst()) {
+                    val photo = c.getString(1).orEmpty()
+                    photoCache[key] = photo
+                    c.getString(0)
+                } else null
             }
             val result = name?.takeIf { it.isNotBlank() } ?: address
             contactCache[key] = result
@@ -65,6 +79,20 @@ object SmsRepository {
         } catch (_: Exception) {
             address
         }
+    }
+
+    fun resolveContactPhotoUri(context: Context, address: String): Uri? {
+        val key = SmsClassifier.normalizeSenderKey(address)
+        photoCache[key]?.let { return if (it.isNotEmpty()) Uri.parse(it) else null }
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            return null
+        }
+        if (address.any { it.isLetter() }) {
+            photoCache[key] = ""
+            return null
+        }
+        resolveContactName(context, address)
+        return photoCache[key]?.takeIf { it.isNotEmpty() }?.let { Uri.parse(it) }
     }
 
     fun loadMessages(resolver: ContentResolver, context: Context? = null): List<SmsItem> {
@@ -177,9 +205,7 @@ object SmsRepository {
         } catch (_: Exception) {
             return
         }
-        if (unreadIds.isNotEmpty()) {
-            markMessagesRead(resolver, unreadIds)
-        }
+        if (unreadIds.isNotEmpty()) markMessagesRead(resolver, unreadIds)
     }
 
     fun getActiveSims(context: Context): List<SimChoice> {
@@ -192,8 +218,7 @@ object SmsRepository {
             val list = sm.activeSubscriptionInfoList ?: return emptyList()
             list.mapIndexed { idx, info ->
                 val carrier = info.carrierName?.toString()?.take(10)?.ifBlank { null }
-                val label = if (carrier != null) "SIM ${idx + 1} · $carrier" else "SIM ${idx + 1}"
-                SimChoice(info.subscriptionId, label)
+                SimChoice(info.subscriptionId, if (carrier != null) "SIM ${idx + 1} · $carrier" else "SIM ${idx + 1}")
             }
         } catch (_: Exception) {
             emptyList()
@@ -226,14 +251,7 @@ object SmsRepository {
                 }
             } ?: return SendResult(false, "SMS service unavailable")
 
-            val parts = manager.divideMessage(cleanBody)
-            if (parts.size > 1) {
-                manager.sendMultipartTextMessage(cleanRecipient, null, parts, null, null)
-            } else {
-                manager.sendTextMessage(cleanRecipient, null, cleanBody, null, null)
-            }
-
-            try {
+            val insertedUri = try {
                 val values = ContentValues().apply {
                     put(Telephony.Sms.ADDRESS, cleanRecipient)
                     put(Telephony.Sms.BODY, cleanBody)
@@ -241,10 +259,44 @@ object SmsRepository {
                     put(Telephony.Sms.READ, 1)
                     put(Telephony.Sms.SEEN, 1)
                     put(Telephony.Sms.TYPE, Telephony.Sms.MESSAGE_TYPE_SENT)
+                    put(Telephony.Sms.STATUS, Telephony.Sms.STATUS_PENDING)
                 }
                 context.contentResolver.insert(Telephony.Sms.Sent.CONTENT_URI, values)
             } catch (_: Exception) {
-                // Only succeeds when default SMS app
+                null
+            }
+
+            val reqCode = (System.currentTimeMillis() % 1_000_000L).toInt().coerceAtLeast(1)
+            val sentPi = insertedUri?.let { uri ->
+                PendingIntent.getBroadcast(
+                    context,
+                    reqCode,
+                    Intent(context, SmsStatusReceiver::class.java).apply {
+                        action = SmsStatusReceiver.ACTION_SMS_SENT
+                        putExtra(SmsStatusReceiver.EXTRA_MSG_URI, uri.toString())
+                    },
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+            }
+            val deliveredPi = insertedUri?.let { uri ->
+                PendingIntent.getBroadcast(
+                    context,
+                    reqCode + 5,
+                    Intent(context, SmsStatusReceiver::class.java).apply {
+                        action = SmsStatusReceiver.ACTION_SMS_DELIVERED
+                        putExtra(SmsStatusReceiver.EXTRA_MSG_URI, uri.toString())
+                    },
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+            }
+
+            val parts = manager.divideMessage(cleanBody)
+            if (parts.size > 1) {
+                val sentList = sentPi?.let { pi -> ArrayList(List(parts.size) { pi }) }
+                val delivList = deliveredPi?.let { pi -> ArrayList(List(parts.size) { pi }) }
+                manager.sendMultipartTextMessage(cleanRecipient, null, parts, sentList, delivList)
+            } else {
+                manager.sendTextMessage(cleanRecipient, null, cleanBody, sentPi, deliveredPi)
             }
             SendResult(true)
         } catch (e: Exception) {
@@ -252,7 +304,7 @@ object SmsRepository {
         }
     }
 
-    fun buildBackupJson(items: List<SmsItem>): String {
+    fun buildBackupJson(items: List<SmsItem>, context: Context? = null): String {
         val arr = JSONArray()
         for (item in items) {
             arr.put(JSONObject().apply {
@@ -266,11 +318,70 @@ object SmsRepository {
         }
         return JSONObject().apply {
             put("app", "SMS")
-            put("version", "3.2")
+            put("version", "3.3")
             put("exportedAt", System.currentTimeMillis())
             put("count", items.size)
             put("messages", arr)
+            if (context != null) {
+                put("spamKeywords", AppPrefs.getSpamKeywords(context).joinToString(","))
+                put("templates", JSONArray(AppPrefs.getTemplates(context)))
+            }
         }.toString()
+    }
+
+    fun restoreBackupJson(context: Context, jsonText: String): RestoreResult {
+        val root = JSONObject(jsonText)
+        val arr = root.getJSONArray("messages")
+        val existing = loadMessages(context.contentResolver).mapTo(HashSet()) {
+            "${SmsClassifier.normalizeSenderKey(it.address)}|${it.dateMillis}|${it.body.hashCode()}"
+        }
+        var imported = 0
+        var skipped = 0
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            val addr = o.optString("address")
+            val body = o.optString("body")
+            val date = o.optLong("date", System.currentTimeMillis())
+            val type = o.optInt("type", Telephony.Sms.MESSAGE_TYPE_INBOX)
+            val sig = "${SmsClassifier.normalizeSenderKey(addr)}|$date|${body.hashCode()}"
+            if (existing.contains(sig)) {
+                skipped++
+                continue
+            }
+            try {
+                val uri = if (type == Telephony.Sms.MESSAGE_TYPE_SENT) {
+                    Telephony.Sms.Sent.CONTENT_URI
+                } else {
+                    Telephony.Sms.Inbox.CONTENT_URI
+                }
+                val res = context.contentResolver.insert(uri, ContentValues().apply {
+                    put(Telephony.Sms.ADDRESS, addr)
+                    put(Telephony.Sms.BODY, body)
+                    put(Telephony.Sms.DATE, date)
+                    put(Telephony.Sms.READ, 1)
+                    put(Telephony.Sms.SEEN, 1)
+                    put(Telephony.Sms.TYPE, type)
+                })
+                if (res != null) {
+                    imported++
+                    existing.add(sig)
+                } else {
+                    skipped++
+                }
+            } catch (_: Exception) {
+                skipped++
+            }
+        }
+        if (root.has("spamKeywords")) {
+            val kw = root.optString("spamKeywords")
+            if (kw.isNotBlank()) AppPrefs.setSpamKeywords(context, kw)
+        }
+        if (root.has("templates")) {
+            val tArr = root.getJSONArray("templates")
+            val list = (0 until tArr.length()).mapNotNull { tArr.optString(it).takeIf { s -> s.isNotBlank() } }
+            if (list.isNotEmpty()) AppPrefs.setTemplates(context, list)
+        }
+        return RestoreResult(imported, skipped, arr.length())
     }
 
     fun deleteMessages(
@@ -294,9 +405,7 @@ object SmsRepository {
                     chunk.toTypedArray()
                 )
                 deletedTotal += deleted.coerceAtLeast(0)
-                if (deleted < chunk.size) {
-                    failedTotal += (chunk.size - deleted.coerceAtLeast(0))
-                }
+                if (deleted < chunk.size) failedTotal += (chunk.size - deleted.coerceAtLeast(0))
             } catch (chunkError: Exception) {
                 lastError = chunkError.message ?: chunkError.javaClass.simpleName
                 for (id in chunk) {

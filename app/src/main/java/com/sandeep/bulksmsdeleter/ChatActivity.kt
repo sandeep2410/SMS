@@ -1,6 +1,7 @@
 package com.sandeep.bulksmsdeleter
 
 import android.app.DatePickerDialog
+import android.app.TimePickerDialog
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -36,6 +37,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -103,7 +105,6 @@ class ChatActivity : AppCompatActivity() {
     private lateinit var composer: LinearLayout
     private lateinit var themeToast: TextView
 
-    // Floating blurred long-press menu
     private lateinit var floatingOverlay: FrameLayout
     private lateinit var floatingCard: LinearLayout
     private lateinit var floatPreview: TextView
@@ -117,31 +118,30 @@ class ChatActivity : AppCompatActivity() {
     private var senderKey: String = ""
     private var selectedSubId: Int? = null
     private var messages: List<SmsItem> = emptyList()
-    private var themeMode: String = AppPrefs.THEME_GALAXY
+    private var themeMode: String = AppPrefs.THEME_OBSIDIAN
     private lateinit var bubbleAdapter: BubbleAdapter
     private var shouldAnimateBatch = true
     private var latestMessageId: String? = null
     private var showSideMeta = false
     private var replyPrefix: String? = null
     private var isKnownContact = false
-    private var pendingEffectPrefix: String = ""
     private val revealedInkIds = HashSet<String>()
+    private var messageSentJustNow = false
 
     private val floatHandler = Handler(Looper.getMainLooper())
     private val toastHideRunnable = Runnable {
-        themeToast.animate().alpha(0f).translationY(-10f).setDuration(260L).withEndAction {
+        themeToast.animate().alpha(0f).translationY(-8f).setDuration(240L).withEndAction {
             themeToast.visibility = View.GONE
         }.start()
     }
     private val bubbleFloatRunnable = object : Runnable {
         override fun run() {
-            if (!isReduceMotion() && AppPrefs.isCosmicTheme(themeMode) && AppPrefs.isChatAnimationsEnabled(this@ChatActivity)) {
+            if (!isReduceMotion() && AppPrefs.isCosmicTheme(themeMode) &&
+                AppPrefs.isFloatingCardsEnabled(this@ChatActivity) && AppPrefs.isChatAnimationsEnabled(this@ChatActivity)) {
                 val t = SystemClock.uptimeMillis() / 1000f
-                val density = resources.displayMetrics.density
+                val d = resources.displayMetrics.density
                 for (i in 0 until recycler.childCount) {
-                    val v = recycler.getChildAt(i) ?: continue
-                    val phase = i * 0.9f
-                    v.translationY = sin(t * 1.45f + phase) * 2.2f * density
+                    recycler.getChildAt(i)?.translationY = sin(t * 1.15f + i * 0.7f) * 1.6f * d
                 }
             }
             floatHandler.postDelayed(this, 40L)
@@ -156,25 +156,18 @@ class ChatActivity : AppCompatActivity() {
             if (res.resultCode != RESULT_OK) return@registerForActivityResult
             val uri = res.data?.data ?: return@registerForActivityResult
             try {
-                contentResolver.query(
-                    uri,
-                    arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER),
-                    null, null, null
-                )?.use { c ->
+                contentResolver.query(uri, arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER), null, null, null)?.use { c ->
                     if (c.moveToFirst()) etRecipient.setText(c.getString(0).orEmpty())
                 }
             } catch (_: Exception) {
-                Toast.makeText(this, "Could not read selected contact", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Could not read contact", Toast.LENGTH_SHORT).show()
             }
         }
 
     private val wallpaperPicker =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri == null || senderKey.isEmpty()) return@registerForActivityResult
-            try {
-                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            } catch (_: Exception) {
-            }
+            try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
             AppPrefs.setChatWallpaperUri(this, senderKey, uri.toString())
             applyChatWallpaper()
             showWallpaperTuneDialog()
@@ -235,7 +228,6 @@ class ChatActivity : AppCompatActivity() {
         btnDeleteThread = findViewById(R.id.chat_btn_delete_thread)
         composer = findViewById(R.id.chat_composer)
         themeToast = findViewById(R.id.chat_theme_toast)
-
         floatingOverlay = findViewById(R.id.chat_floating_overlay)
         floatingCard = findViewById(R.id.chat_floating_card)
         floatPreview = findViewById(R.id.chat_float_preview)
@@ -244,16 +236,12 @@ class ChatActivity : AppCompatActivity() {
 
         setupSwipeGestures()
         floatingOverlay.setOnClickListener { dismissFloatingMenu() }
-        floatingCard.setOnClickListener { /* absorb tap inside */ }
+        floatingCard.setOnClickListener { }
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (floatingOverlay.visibility == View.VISIBLE) {
-                    dismissFloatingMenu()
-                } else {
-                    isEnabled = false
-                    onBackPressedDispatcher.onBackPressed()
-                }
+                if (floatingOverlay.visibility == View.VISIBLE) dismissFloatingMenu()
+                else { isEnabled = false; onBackPressedDispatcher.onBackPressed() }
             }
         })
 
@@ -270,11 +258,8 @@ class ChatActivity : AppCompatActivity() {
         btnDeleteThread.setOnClickListener { confirmDeleteThread() }
         btnDate.setOnClickListener { openDateJumpPicker() }
         btnOptions.setOnClickListener { showChatOptionsMenu() }
-        btnSend.setOnClickListener { sendCurrentMessage(pendingEffectPrefix) }
-        btnSend.setOnLongClickListener {
-            if (FeatureFlags.MESSAGE_EFFECTS) showSendEffectsMenu()
-            true
-        }
+        btnSend.setOnClickListener { sendCurrentMessage("") }
+        btnSend.setOnLongClickListener { showSendOptionsMenu(); true }
         btnAttach.setOnClickListener { showAttachSheet() }
         btnVoice.setOnClickListener { showVoiceOptionsSheet() }
         replyClose.setOnClickListener { clearReplyBanner() }
@@ -284,7 +269,7 @@ class ChatActivity : AppCompatActivity() {
                 AppPrefs.toggleBlocked(this, threadAddress)
                 AppPrefs.dismissUnknown(this, senderKey)
                 unknownBanner.visibility = View.GONE
-                Toast.makeText(this, "Sender blocked & muted", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Sender blocked", Toast.LENGTH_SHORT).show()
             }
         }
         unknownDismiss.setOnClickListener {
@@ -309,17 +294,22 @@ class ChatActivity : AppCompatActivity() {
         applyChatWallpaper()
         applyComposePrefs()
 
-        if (prefillBody.isNotEmpty()) etMessage.setText(prefillBody)
+        if (prefillBody.isNotEmpty()) {
+            etMessage.setText(prefillBody)
+        } else if (senderKey.isNotEmpty()) {
+            val savedDraft = AppPrefs.getDraft(this, senderKey)
+            if (savedDraft.isNotEmpty()) {
+                etMessage.setText(savedDraft)
+                etMessage.setSelection(savedDraft.length)
+            }
+        }
 
         if (threadAddress.isEmpty()) {
-            tvTitle.text = "New message"
-            tvSub.text = "Swipe sky for themes"
+            tvTitle.text = "New Message"
+            tvSub.text = "SMS"
             tvAvatar.text = "+"
-            tvAvatar.setTextColor(Color.parseColor("#050A12"))
-            tvAvatar.background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(accentColor())
-            }
+            tvAvatar.setTextColor(if (AppPrefs.isLightTheme(themeMode)) Color.WHITE else Color.parseColor("#0A0E14"))
+            tvAvatar.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(accentColor()) }
             recipientRow.visibility = View.VISIBLE
             btnDeleteThread.visibility = View.GONE
             btnDate.visibility = View.GONE
@@ -336,12 +326,10 @@ class ChatActivity : AppCompatActivity() {
         false
     }
 
+    private fun accentColor(): Int = Color.parseColor(AppPrefs.accentHex(themeMode))
+
     private fun applyComposePrefs() {
-        btnVoice.visibility = if (FeatureFlags.HIDE_VOICE_BUTTON_OPTION && AppPrefs.isHideVoiceButton(this)) {
-            View.GONE
-        } else {
-            View.VISIBLE
-        }
+        btnVoice.visibility = if (FeatureFlags.HIDE_VOICE_BUTTON_OPTION && AppPrefs.isHideVoiceButton(this)) View.GONE else View.VISIBLE
         if (FeatureFlags.WALLPAPERS_AND_FONTS) {
             AppPrefs.applyGlobalFont(etMessage, this)
             AppPrefs.applyGlobalFont(tvTitle, this, Typeface.BOLD)
@@ -349,23 +337,15 @@ class ChatActivity : AppCompatActivity() {
     }
 
     private fun applyChatWallpaper() {
-        if (!FeatureFlags.WALLPAPERS_AND_FONTS || senderKey.isEmpty()) {
-            wallpaperView.visibility = View.GONE
-            return
-        }
+        if (!FeatureFlags.WALLPAPERS_AND_FONTS || senderKey.isEmpty()) { wallpaperView.visibility = View.GONE; return }
         val uriStr = AppPrefs.getChatWallpaperUri(this, senderKey)
-        if (uriStr.isNullOrEmpty()) {
-            wallpaperView.visibility = View.GONE
-            return
-        }
+        if (uriStr.isNullOrEmpty()) { wallpaperView.visibility = View.GONE; return }
         try {
             wallpaperView.setImageURI(Uri.parse(uriStr))
             wallpaperView.alpha = AppPrefs.getChatWallpaperOpacity(this, senderKey)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 wallpaperView.setRenderEffect(
-                    if (AppPrefs.isChatWallpaperBlur(this, senderKey)) {
-                        RenderEffect.createBlurEffect(16f, 16f, Shader.TileMode.CLAMP)
-                    } else null
+                    if (AppPrefs.isChatWallpaperBlur(this, senderKey)) RenderEffect.createBlurEffect(18f, 18f, Shader.TileMode.CLAMP) else null
                 )
             }
             wallpaperView.visibility = View.VISIBLE
@@ -376,15 +356,9 @@ class ChatActivity : AppCompatActivity() {
 
     private fun showWallpaperTuneDialog() {
         if (senderKey.isEmpty()) return
-        val d = resources.displayMetrics.density
-        val pad = (18 * d).toInt()
-        val wrap = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(pad, pad / 2, pad, 0)
-        }
-        val tvOp = TextView(this).apply {
-            text = "Opacity: ${(AppPrefs.getChatWallpaperOpacity(this@ChatActivity, senderKey) * 100).toInt()}%"
-        }
+        val pad = (18 * resources.displayMetrics.density).toInt()
+        val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad / 2, pad, 0) }
+        val tvOp = TextView(this).apply { text = "Opacity: ${(AppPrefs.getChatWallpaperOpacity(this@ChatActivity, senderKey) * 100).toInt()}%" }
         val seek = SeekBar(this).apply {
             max = 95
             progress = ((AppPrefs.getChatWallpaperOpacity(this@ChatActivity, senderKey) - 0.05f) * 100).toInt().coerceIn(0, 95)
@@ -399,10 +373,9 @@ class ChatActivity : AppCompatActivity() {
                 override fun onStopTrackingTouch(sb: SeekBar?) {}
             })
         }
-        wrap.addView(tvOp)
-        wrap.addView(seek)
+        wrap.addView(tvOp); wrap.addView(seek)
         MaterialAlertDialogBuilder(this)
-            .setTitle("Wallpaper Settings")
+            .setTitle("Wallpaper")
             .setView(wrap)
             .setPositiveButton("Done", null)
             .setNeutralButton(if (AppPrefs.isChatWallpaperBlur(this, senderKey)) "Blur: ON" else "Blur: OFF") { _, _ ->
@@ -412,114 +385,78 @@ class ChatActivity : AppCompatActivity() {
             .setNegativeButton("Remove") { _, _ ->
                 AppPrefs.setChatWallpaperUri(this, senderKey, null)
                 applyChatWallpaper()
-            }
-            .show()
+            }.show()
     }
 
-    /** #5 Calendar date-picker jumping to first message on or after chosen date. */
     private fun openDateJumpPicker() {
-        if (messages.isEmpty()) {
-            Toast.makeText(this, "No messages to jump to", Toast.LENGTH_SHORT).show()
-            return
-        }
+        if (messages.isEmpty()) { Toast.makeText(this, "No messages", Toast.LENGTH_SHORT).show(); return }
         val cal = Calendar.getInstance()
         DatePickerDialog(this, { _, year, month, day ->
-            val target = Calendar.getInstance().apply {
-                set(year, month, day, 0, 0, 0)
-                set(Calendar.MILLISECOND, 0)
-            }.timeInMillis
+            val target = Calendar.getInstance().apply { set(year, month, day, 0, 0, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis
             val idx = messages.indexOfFirst { it.dateMillis >= target }
             if (idx >= 0) {
                 (recycler.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(idx, 60)
-                Toast.makeText(this, "Jumped to ${timeFmt.format(Date(messages[idx].dateMillis))}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, timeFmt.format(Date(messages[idx].dateMillis)), Toast.LENGTH_SHORT).show()
             } else {
                 Toast.makeText(this, "No messages on or after that date", Toast.LENGTH_SHORT).show()
             }
         }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show()
     }
 
-    /** Per-conversation options: Pin, Folder, Wallpaper, Lock, Hide Preview, SMS-only, Block. */
     private fun showChatOptionsMenu() {
         if (threadAddress.isEmpty()) return
         val pinned = AppPrefs.getPinnedKeys(this).contains(senderKey)
+        val archived = AppPrefs.isArchived(this, senderKey)
         val blocked = AppPrefs.isBlocked(this, threadAddress)
         val locked = AppPrefs.isLocked(this, senderKey)
         val hidePrev = AppPrefs.isHidePreviewForSender(this, senderKey)
         val smsOnly = AppPrefs.isSmsOnlyForSender(this, senderKey)
 
         val options = arrayOf(
-            if (pinned) "Unpin conversation" else "Pin to top avatars",
-            "Assign to folder…",
-            "Custom chat wallpaper…",
-            if (locked) "Unlock & unhide chat" else "Move to Locked Chats",
-            if (hidePrev) "Show preview in notifications" else "Hide preview in notifications",
-            if (smsOnly) "Disable SMS-only plain text" else "Only send as plain SMS",
-            if (blocked) "Unblock notifications" else "Block & mute sender"
+            if (pinned) "Unpin conversation" else "Pin conversation",
+            if (archived) "Unarchive conversation" else "Archive conversation",
+            "Assign to folder",
+            "Chat wallpaper",
+            if (locked) "Unlock conversation" else "Move to Locked Chats",
+            if (hidePrev) "Show notification preview" else "Hide notification preview",
+            if (smsOnly) "Disable SMS-only mode" else "Plain SMS-only mode",
+            if (blocked) "Unblock sender" else "Block sender"
         )
         MaterialAlertDialogBuilder(this)
             .setTitle(tvTitle.text)
             .setItems(options) { _, which ->
                 when (which) {
-                    0 -> {
-                        val now = AppPrefs.togglePinned(this, senderKey)
-                        Toast.makeText(this, if (now) "Pinned to top avatars" else "Unpinned", Toast.LENGTH_SHORT).show()
-                    }
-                    1 -> showAssignFolderDialog()
-                    2 -> {
-                        val hasWp = !AppPrefs.getChatWallpaperUri(this, senderKey).isNullOrEmpty()
-                        if (hasWp) {
-                            MaterialAlertDialogBuilder(this)
-                                .setTitle("Chat Wallpaper")
-                                .setItems(arrayOf("Choose new image", "Adjust opacity / blur / remove")) { _, w ->
+                    0 -> { val n = AppPrefs.togglePinned(this, senderKey); Toast.makeText(this, if (n) "Pinned" else "Unpinned", Toast.LENGTH_SHORT).show() }
+                    1 -> { val n = AppPrefs.toggleArchived(this, senderKey); Toast.makeText(this, if (n) "Archived" else "Moved to Inbox", Toast.LENGTH_SHORT).show(); if (n) finish() }
+                    2 -> showAssignFolderDialog()
+                    3 -> {
+                        if (!AppPrefs.getChatWallpaperUri(this, senderKey).isNullOrEmpty()) {
+                            MaterialAlertDialogBuilder(this).setTitle("Wallpaper")
+                                .setItems(arrayOf("Choose image", "Adjust opacity / blur / remove")) { _, w ->
                                     if (w == 0) wallpaperPicker.launch(arrayOf("image/*")) else showWallpaperTuneDialog()
                                 }.show()
-                        } else {
-                            wallpaperPicker.launch(arrayOf("image/*"))
-                        }
+                        } else wallpaperPicker.launch(arrayOf("image/*"))
                     }
-                    3 -> {
-                        val now = AppPrefs.toggleLocked(this, senderKey)
-                        Toast.makeText(this, if (now) "Moved to Locked Chats" else "Unlocked chat", Toast.LENGTH_SHORT).show()
-                        if (now) finish()
-                    }
-                    4 -> {
-                        val now = AppPrefs.toggleHidePreviewForSender(this, senderKey)
-                        Toast.makeText(this, if (now) "Notification text hidden for sender" else "Notification preview restored", Toast.LENGTH_SHORT).show()
-                    }
-                    5 -> {
-                        val now = AppPrefs.toggleSmsOnlyForSender(this, senderKey)
-                        Toast.makeText(this, if (now) "Plain SMS-only mode ON" else "Rich features ON", Toast.LENGTH_SHORT).show()
-                        shouldAnimateBatch = false
-                        bubbleAdapter.notifyDataSetChanged()
-                    }
-                    6 -> {
-                        val now = AppPrefs.toggleBlocked(this, threadAddress)
-                        Toast.makeText(this, if (now) "Notifications muted" else "Unblocked", Toast.LENGTH_SHORT).show()
-                    }
+                    4 -> { val n = AppPrefs.toggleLocked(this, senderKey); Toast.makeText(this, if (n) "Locked" else "Unlocked", Toast.LENGTH_SHORT).show(); if (n) finish() }
+                    5 -> { val n = AppPrefs.toggleHidePreviewForSender(this, senderKey); Toast.makeText(this, if (n) "Preview hidden" else "Preview shown", Toast.LENGTH_SHORT).show() }
+                    6 -> { val n = AppPrefs.toggleSmsOnlyForSender(this, senderKey); Toast.makeText(this, if (n) "SMS-only enabled" else "SMS-only disabled", Toast.LENGTH_SHORT).show(); shouldAnimateBatch = false; bubbleAdapter.notifyDataSetChanged() }
+                    7 -> { val n = AppPrefs.toggleBlocked(this, threadAddress); Toast.makeText(this, if (n) "Blocked" else "Unblocked", Toast.LENGTH_SHORT).show() }
                 }
             }
-            .setNegativeButton("Close", null)
-            .show()
+            .setNegativeButton("Close", null).show()
     }
 
     private fun showAssignFolderDialog() {
         val db = FoldersDb.get(this)
         val folders = db.getAllFolders()
-        if (folders.isEmpty()) {
-            Toast.makeText(this, "Create a folder from Inbox → Filters", Toast.LENGTH_SHORT).show()
-            return
-        }
+        if (folders.isEmpty()) { Toast.makeText(this, "Create a folder from Inbox → Filters", Toast.LENGTH_SHORT).show(); return }
         val assigned = db.getFolderIdsForThread(senderKey)
-        val names = folders.map { it.name }.toTypedArray()
-        val checked = folders.map { assigned.contains(it.id) }.toBooleanArray()
         MaterialAlertDialogBuilder(this)
             .setTitle("Assign to Folders")
-            .setMultiChoiceItems(names, checked) { _, which, isChecked ->
-                db.assignThread(senderKey, folders[which].id, isChecked)
+            .setMultiChoiceItems(folders.map { it.name }.toTypedArray(), folders.map { assigned.contains(it.id) }.toBooleanArray()) { _, w, c ->
+                db.assignThread(senderKey, folders[w].id, c)
             }
-            .setPositiveButton("Done") { _, _ ->
-                Toast.makeText(this, "Folders updated", Toast.LENGTH_SHORT).show()
-            }
+            .setPositiveButton("Done") { _, _ -> Toast.makeText(this, "Updated", Toast.LENGTH_SHORT).show() }
             .show()
     }
 
@@ -536,73 +473,54 @@ class ChatActivity : AppCompatActivity() {
 
     private fun updateUnknownBannerVisibility() {
         if (!FeatureFlags.AUTO_DISMISS_UNKNOWN_PROMPT || threadAddress.isEmpty() || isKnownContact) {
-            unknownBanner.visibility = View.GONE
-            return
+            unknownBanner.visibility = View.GONE; return
         }
         val limit = AppPrefs.getUnknownPromptLimit(this)
         if (limit == 0 || AppPrefs.isUnknownDismissed(this, senderKey) || messages.size > limit) {
-            unknownBanner.visibility = View.GONE
-            return
+            unknownBanner.visibility = View.GONE; return
         }
         val d = resources.displayMetrics.density
         val isLight = AppPrefs.isLightTheme(themeMode)
         unknownBanner.background = GradientDrawable().apply {
-            cornerRadius = 14f * d
-            setColor(Color.parseColor(if (isLight) "#FEF3C7" else "#B8261B0A"))
-            setStroke((1f * d).toInt().coerceAtLeast(1), Color.parseColor("#80FBBF24"))
+            cornerRadius = 10f * d
+            setColor(Color.parseColor(if (isLight) "#EAECEF" else "#161920"))
+            setStroke((0.8f * d).toInt().coerceAtLeast(1), Color.parseColor(if (isLight) "#20000000" else "#24FFFFFF"))
         }
         unknownText.text = "Unknown number · ${threadAddress.take(16)}"
-        unknownText.setTextColor(Color.parseColor(if (isLight) "#92400E" else "#FDE68A"))
-        unknownDismiss.imageTintList = ColorStateList.valueOf(Color.parseColor(if (isLight) "#92400E" else "#FDE68A"))
+        unknownText.setTextColor(Color.parseColor(if (isLight) "#334155" else "#C2C8D4"))
+        unknownDismiss.imageTintList = ColorStateList.valueOf(Color.parseColor(if (isLight) "#475569" else "#9DA4B2"))
         unknownBanner.visibility = View.VISIBLE
     }
 
     private fun setupSwipeGestures() {
         bgSwipeDetector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
             override fun onDown(e: MotionEvent): Boolean = false
-            override fun onFling(e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
+            override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
                 if (e1 == null) return false
-                val dx = e2.x - e1.x
-                val dy = e2.y - e1.y
-                if (abs(dx) > 95f && abs(dx) > abs(dy) * 1.4f && abs(velocityX) > 180f) {
-                    cycleTheme(if (dx < 0) 1 else -1)
-                    return true
+                val dx = e2.x - e1.x; val dy = e2.y - e1.y
+                if (abs(dx) > 95f && abs(dx) > abs(dy) * 1.4f && abs(vx) > 180f) {
+                    cycleTheme(if (dx < 0) 1 else -1); return true
                 }
                 return false
             }
         })
         metaSwipeDetector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
             override fun onDown(e: MotionEvent): Boolean = false
-            override fun onFling(e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
+            override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
                 if (e1 == null) return false
-                val dx = e2.x - e1.x
-                val dy = e2.y - e1.y
-                if (abs(dx) > 95f && abs(dx) > abs(dy) * 1.5f && abs(velocityX) > 220f) {
-                    if (dx < 0 && !showSideMeta) {
-                        showSideMeta = true
-                        recycler.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                        shouldAnimateBatch = false
-                        bubbleAdapter.notifyDataSetChanged()
-                        return true
-                    } else if (dx > 0 && showSideMeta) {
-                        showSideMeta = false
-                        recycler.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                        shouldAnimateBatch = false
-                        bubbleAdapter.notifyDataSetChanged()
-                        return true
-                    }
+                val dx = e2.x - e1.x; val dy = e2.y - e1.y
+                if (abs(dx) > 95f && abs(dx) > abs(dy) * 1.5f && abs(vx) > 220f) {
+                    if (dx < 0 && !showSideMeta) { showSideMeta = true; recycler.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); shouldAnimateBatch = false; bubbleAdapter.notifyDataSetChanged(); return true }
+                    if (dx > 0 && showSideMeta) { showSideMeta = false; recycler.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); shouldAnimateBatch = false; bubbleAdapter.notifyDataSetChanged(); return true }
                 }
                 return false
             }
         })
-
         topBar.setOnTouchListener { _, ev -> bgSwipeDetector.onTouchEvent(ev); false }
         recycler.addOnItemTouchListener(object : RecyclerView.SimpleOnItemTouchListener() {
             private var startedOnEmpty = false
             override fun onInterceptTouchEvent(rv: RecyclerView, e: MotionEvent): Boolean {
-                if (e.actionMasked == MotionEvent.ACTION_DOWN) {
-                    startedOnEmpty = rv.findChildViewUnder(e.x, e.y) == null
-                }
+                if (e.actionMasked == MotionEvent.ACTION_DOWN) startedOnEmpty = rv.findChildViewUnder(e.x, e.y) == null
                 if (startedOnEmpty) bgSwipeDetector.onTouchEvent(e) else metaSwipeDetector.onTouchEvent(e)
                 return false
             }
@@ -610,7 +528,7 @@ class ChatActivity : AppCompatActivity() {
     }
 
     private fun attachSwipeToReply() {
-        val density = resources.displayMetrics.density
+        val d = resources.displayMetrics.density
         val replyIconDrawable = ContextCompat.getDrawable(this, R.drawable.ic_reply)?.mutate()
         ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(0, ItemTouchHelper.RIGHT) {
             override fun onMove(rv: RecyclerView, vh: RecyclerView.ViewHolder, target: RecyclerView.ViewHolder): Boolean = false
@@ -619,25 +537,19 @@ class ChatActivity : AppCompatActivity() {
                 if (pos != RecyclerView.NO_POSITION && pos < messages.size) startReplyTo(messages[pos])
                 bubbleAdapter.notifyItemChanged(pos)
             }
-            override fun onChildDraw(
-                c: Canvas, rv: RecyclerView, vh: RecyclerView.ViewHolder,
-                dX: Float, dY: Float, actionState: Int, isCurrentlyActive: Boolean
-            ) {
+            override fun onChildDraw(c: Canvas, rv: RecyclerView, vh: RecyclerView.ViewHolder, dX: Float, dY: Float, actionState: Int, isActive: Boolean) {
                 if (actionState == ItemTouchHelper.ACTION_STATE_SWIPE && dX > 0f) {
-                    val clampedDx = dX.coerceAtMost(72f * density)
+                    val clamped = dX.coerceAtMost(72f * d)
                     replyIconDrawable?.let { icon ->
                         icon.setTint(accentColor())
-                        val size = (22 * density).toInt()
-                        val top = vh.itemView.top + (vh.itemView.height - size) / 2
-                        val left = (14 * density).toInt()
-                        icon.alpha = ((clampedDx / (64f * density)) * 255).toInt().coerceIn(0, 255)
-                        icon.setBounds(left, top, left + size, top + size)
+                        val sz = (20 * d).toInt()
+                        val top = vh.itemView.top + (vh.itemView.height - sz) / 2
+                        icon.alpha = ((clamped / (60f * d)) * 255).toInt().coerceIn(0, 255)
+                        icon.setBounds((14 * d).toInt(), top, (14 * d).toInt() + sz, top + sz)
                         icon.draw(c)
                     }
-                    super.onChildDraw(c, rv, vh, clampedDx, dY, actionState, isCurrentlyActive)
-                } else {
-                    super.onChildDraw(c, rv, vh, dX, dY, actionState, isCurrentlyActive)
-                }
+                    super.onChildDraw(c, rv, vh, clamped, dY, actionState, isActive)
+                } else super.onChildDraw(c, rv, vh, dX, dY, actionState, isActive)
             }
         }).attachToRecyclerView(recycler)
     }
@@ -645,38 +557,25 @@ class ChatActivity : AppCompatActivity() {
     private fun startReplyTo(item: SmsItem) {
         val snippet = item.body.replace("\n", " ").trim().take(54)
         replyPrefix = "> $snippet"
-        replyText.text = "Replying: \"$snippet\""
+        replyText.text = "Reply: \"$snippet\""
         val d = resources.displayMetrics.density
         val isLight = AppPrefs.isLightTheme(themeMode)
         replyBar.background = GradientDrawable().apply {
-            cornerRadius = 14f * d
-            setColor(Color.parseColor(if (isLight) "#E2F1F5" else "#B8141B2D"))
-            setStroke((1f * d).toInt().coerceAtLeast(1), accentColor())
+            cornerRadius = 10f * d
+            setColor(Color.parseColor(if (isLight) "#EAECEF" else "#161920"))
+            setStroke((0.8f * d).toInt().coerceAtLeast(1), accentColor())
         }
         replyIcon.imageTintList = ColorStateList.valueOf(accentColor())
-        replyClose.imageTintList = ColorStateList.valueOf(Color.parseColor(if (isLight) "#142026" else "#E2E8F0"))
-        replyText.setTextColor(Color.parseColor(if (isLight) "#142026" else "#E2E8F0"))
+        replyClose.imageTintList = ColorStateList.valueOf(Color.parseColor(if (isLight) "#1B2432" else "#DCE2EC"))
+        replyText.setTextColor(Color.parseColor(if (isLight) "#1B2432" else "#DCE2EC"))
         replyBar.visibility = View.VISIBLE
-        recycler.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
         etMessage.requestFocus()
     }
 
-    private fun clearReplyBanner() {
-        replyPrefix = null
-        replyBar.visibility = View.GONE
-    }
+    private fun clearReplyBanner() { replyPrefix = null; replyBar.visibility = View.GONE }
 
     private fun popAndShowFloatingMenu(item: SmsItem, anchor: View) {
         anchor.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-        if (!isReduceMotion()) {
-            anchor.animate().cancel()
-            anchor.scaleX = 0.92f
-            anchor.scaleY = 0.92f
-            anchor.animate().scaleX(1.03f).scaleY(1.03f).setDuration(110L).withEndAction {
-                anchor.animate().scaleX(1f).scaleY(1f).setInterpolator(OvershootInterpolator(1.7f)).setDuration(160L).start()
-            }.start()
-        }
-
         val d = resources.displayMetrics.density
         val isLight = AppPrefs.isLightTheme(themeMode)
         val accent = accentColor()
@@ -685,31 +584,23 @@ class ChatActivity : AppCompatActivity() {
         }
 
         floatingCard.background = GradientDrawable().apply {
-            cornerRadius = 24f * d
-            setColor(Color.parseColor(if (isLight) "#F7FFFFFF" else "#EC111522"))
-            setStroke((1.2f * d).toInt().coerceAtLeast(1), accent)
+            cornerRadius = 18f * d
+            setColor(Color.parseColor(if (isLight) "#FAFFFFFF" else "#F012151C"))
+            setStroke((0.8f * d).toInt().coerceAtLeast(1), Color.parseColor(if (isLight) "#20000000" else "#33FFFFFF"))
         }
         floatPreview.text = item.body
-        floatPreview.setTextColor(Color.parseColor(if (isLight) "#0F172A" else "#F8FAFC"))
+        floatPreview.setTextColor(Color.parseColor(if (isLight) "#151E2B" else "#ECEEF2"))
 
         floatEmojis.removeAllViews()
         val currentRxn = AppPrefs.getReaction(this, item.id)
-        listOf("❤️", "😂", "👍", "😮", "🙏", "🔥").forEach { emoji ->
+        listOf("❤️", "👍", "😂", "😮", "🙏", "✓").forEach { emoji ->
             floatEmojis.addView(TextView(this).apply {
-                text = emoji
-                textSize = 22f
-                gravity = Gravity.CENTER
-                val sz = (40 * d).toInt()
+                text = emoji; textSize = 20f; gravity = Gravity.CENTER
+                val sz = (38 * d).toInt()
                 layoutParams = LinearLayout.LayoutParams(sz, sz).apply { marginEnd = (4 * d).toInt() }
-                if (emoji == currentRxn) {
-                    background = GradientDrawable().apply {
-                        shape = GradientDrawable.OVAL
-                        setColor(Color.parseColor(if (isLight) "#DDEFF4" else "#337DD3FC"))
-                    }
-                }
+                if (emoji == currentRxn) background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.parseColor(if (isLight) "#E2E8F0" else "#2A3446")) }
                 setOnClickListener {
-                    val next = if (emoji == currentRxn) null else emoji
-                    AppPrefs.setReaction(this@ChatActivity, item.id, next)
+                    AppPrefs.setReaction(this@ChatActivity, item.id, if (emoji == currentRxn) null else emoji)
                     val idx = messages.indexOfFirst { it.id == item.id }
                     if (idx >= 0) bubbleAdapter.notifyItemChanged(idx)
                     dismissFloatingMenu()
@@ -720,236 +611,225 @@ class ChatActivity : AppCompatActivity() {
         floatActions.removeAllViews()
         val otp = SmsClassifier.extractOtp(item.body)
         val isStarred = AppPrefs.isStarred(this, item.id)
-        val textCol = Color.parseColor(if (isLight) "#0F172A" else "#F1F5F9")
+        val isFailed = item.type == Telephony.Sms.MESSAGE_TYPE_FAILED || item.status == Telephony.Sms.STATUS_FAILED
+        val textCol = Color.parseColor(if (isLight) "#151E2B" else "#E2E6ED")
         val addAction: (String, Int, () -> Unit) -> Unit = { label, col, onClick ->
             floatActions.addView(TextView(this).apply {
-                text = label
-                textSize = 14.5f
-                setTextColor(col)
-                setTypeface(null, Typeface.BOLD)
-                setPadding((10 * d).toInt(), (10 * d).toInt(), (10 * d).toInt(), (10 * d).toInt())
-                setOnClickListener {
-                    dismissFloatingMenu()
-                    onClick()
-                }
+                text = label; textSize = 14f; setTextColor(col)
+                typeface = AppPrefs.resolveTypeface(this@ChatActivity)
+                setPadding((8 * d).toInt(), (10 * d).toInt(), (8 * d).toInt(), (10 * d).toInt())
+                setOnClickListener { dismissFloatingMenu(); onClick() }
             })
         }
+        if (isFailed) {
+            addAction("Retry sending", accent) { etMessage.setText(item.body); sendCurrentMessage("") }
+        }
         addAction("Select & copy part of text", accent) { showPartialCopyDialog(item.body) }
-        addAction(if (isStarred) "Unstar message" else "★ Star message", Color.parseColor("#FBBF24")) {
-            val now = AppPrefs.toggleStarred(this, item.id)
-            Toast.makeText(this, if (now) "Starred" else "Unstarred", Toast.LENGTH_SHORT).show()
-            shouldAnimateBatch = false
-            bubbleAdapter.notifyDataSetChanged()
-        }
-        if (otp != null) {
-            addAction("Copy OTP ($otp)", Color.parseColor("#FBBF24")) { copyText("OTP", otp, "Copied OTP: $otp") }
-        }
+        if (otp != null) addAction("Copy code ($otp)", Color.parseColor("#C8B698")) { copyText("OTP", otp, "Copied $otp") }
         addAction("Copy entire message", textCol) { copyText("SMS", item.body, "Copied") }
-        addAction("Reply to this message", textCol) { startReplyTo(item) }
-        addAction("Delete message", Color.parseColor("#F87171")) { deleteSingleMessage(item) }
+        addAction("Forward message", textCol) {
+            startActivity(Intent(this, ChatActivity::class.java).apply { putExtra(EXTRA_BODY, item.body) })
+        }
+        addAction(if (isStarred) "Remove star" else "Star message", textCol) {
+            val n = AppPrefs.toggleStarred(this, item.id)
+            Toast.makeText(this, if (n) "Starred" else "Unstarred", Toast.LENGTH_SHORT).show()
+            shouldAnimateBatch = false; bubbleAdapter.notifyDataSetChanged()
+        }
+        addAction("Reply", textCol) { startReplyTo(item) }
+        addAction("Delete message", Color.parseColor("#D9777F")) { deleteSingleMessage(item) }
 
         floatingOverlay.visibility = View.VISIBLE
         floatingOverlay.alpha = 0f
-        floatingCard.scaleX = 0.86f
-        floatingCard.scaleY = 0.86f
-        floatingOverlay.animate().alpha(1f).setDuration(150L).start()
-        floatingCard.animate().scaleX(1f).scaleY(1f).setInterpolator(OvershootInterpolator(1.35f)).setDuration(200L).start()
+        floatingCard.scaleX = 0.94f; floatingCard.scaleY = 0.94f
+        floatingOverlay.animate().alpha(1f).setDuration(140L).start()
+        floatingCard.animate().scaleX(1f).scaleY(1f).setInterpolator(DecelerateInterpolator(1.6f)).setDuration(180L).start()
     }
 
     private fun dismissFloatingMenu() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) chatRoot.setRenderEffect(null)
-        floatingOverlay.animate().alpha(0f).setDuration(120L).withEndAction {
-            floatingOverlay.visibility = View.GONE
-        }.start()
+        floatingOverlay.animate().alpha(0f).setDuration(110L).withEndAction { floatingOverlay.visibility = View.GONE }.start()
     }
 
     private fun showPartialCopyDialog(body: String) {
         val pad = (20 * resources.displayMetrics.density).toInt()
-        val tv = TextView(this).apply {
-            text = body
-            textSize = 15.5f
-            setTextIsSelectable(true)
-            setPadding(pad, pad / 2, pad, pad / 2)
-        }
+        val tv = TextView(this).apply { text = body; textSize = 15f; setTextIsSelectable(true); setPadding(pad, pad / 2, pad, pad / 2) }
         MaterialAlertDialogBuilder(this)
-            .setTitle("Highlight & copy text")
-            .setMessage("Long-press any word to select just the part you need.")
+            .setTitle("Select Text")
+            .setMessage("Long-press to highlight and copy a snippet.")
             .setView(tv)
-            .setPositiveButton("Done", null)
-            .show()
+            .setPositiveButton("Done", null).show()
     }
 
     private fun copyText(label: String, text: String, toast: String) {
-        (getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)
-            ?.setPrimaryClip(ClipData.newPlainText(label, text))
+        (getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)?.setPrimaryClip(ClipData.newPlainText(label, text))
         Toast.makeText(this, toast, Toast.LENGTH_SHORT).show()
     }
 
-    /** #3 Expressive Send Effects menu (long-press Send). */
-    private fun showSendEffectsMenu() {
-        if (isReduceMotion()) {
-            Toast.makeText(this, "Reduce Motion is enabled on your phone", Toast.LENGTH_SHORT).show()
-            return
+    /** Long-press Send: Schedule SMS + subtle send effects. */
+    private fun showSendOptionsMenu() {
+        val items = mutableListOf("Schedule SMS for later")
+        if (FeatureFlags.MESSAGE_EFFECTS && !isReduceMotion()) {
+            items.add("Send with Confetti")
+            items.add("Send with Slam")
+            items.add("Send with Invisible Ink")
         }
-        val items = arrayOf(
-            "✨ Confetti burst",
-            "💥 Slam / Bounce",
-            "🫧 Invisible Ink (tap to reveal)",
-            "Normal send"
-        )
         MaterialAlertDialogBuilder(this)
-            .setTitle("Send with Effect")
-            .setItems(items) { _, which ->
+            .setTitle("Send Options")
+            .setItems(items.toTypedArray()) { _, which ->
                 when (which) {
-                    0 -> sendCurrentMessage(EFFECT_CONFETTI)
-                    1 -> sendCurrentMessage(EFFECT_SLAM)
-                    2 -> sendCurrentMessage(EFFECT_INK)
-                    else -> sendCurrentMessage("")
+                    0 -> showSchedulePicker()
+                    1 -> sendCurrentMessage(EFFECT_CONFETTI)
+                    2 -> sendCurrentMessage(EFFECT_SLAM)
+                    3 -> sendCurrentMessage(EFFECT_INK)
                 }
             }
-            .setNegativeButton("Cancel", null)
-            .show()
+            .setNegativeButton("Cancel", null).show()
     }
 
-    /** Combined Attach sheet: Note, Poll (#10), Formatting (#2), Voice. */
+    private fun showSchedulePicker() {
+        val to = if (threadAddress.isEmpty()) etRecipient.text.toString().trim() else threadAddress
+        val body = etMessage.text.toString().trim()
+        if (to.isEmpty() || body.isEmpty()) { Toast.makeText(this, "Enter recipient and message first", Toast.LENGTH_SHORT).show(); return }
+        val cal = Calendar.getInstance()
+        DatePickerDialog(this, { _, y, m, day ->
+            TimePickerDialog(this, { _, h, min ->
+                val target = Calendar.getInstance().apply { set(y, m, day, h, min, 0); set(Calendar.MILLISECOND, 0) }
+                if (target.timeInMillis <= System.currentTimeMillis() + 5000L) {
+                    Toast.makeText(this, "Pick a future time", Toast.LENGTH_SHORT).show()
+                } else {
+                    val id = (System.currentTimeMillis() % 100_000L).toInt().coerceAtLeast(1)
+                    ScheduledSmsReceiver.schedule(this, ScheduledSms(id, to, body, target.timeInMillis, selectedSubId))
+                    etMessage.text?.clear()
+                    AppPrefs.clearDraft(this, senderKey)
+                    Toast.makeText(this, "Scheduled for ${timeFmt.format(target.time)}", Toast.LENGTH_LONG).show()
+                }
+            }, cal.get(Calendar.HOUR_OF_DAY), (cal.get(Calendar.MINUTE) + 5).coerceAtMost(59), true).show()
+        }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show()
+    }
+
     private fun showAttachSheet() {
         val items = arrayOf(
-            "Create Live Note card",
-            "Create quick Poll card",
-            "Insert **Bold**",
-            "Insert *Italic*",
-            "Insert ~~Strikethrough~~",
-            "Insert `Monospace`",
-            "Insert - Bullet list",
+            "Quick Reply template",
+            "Create Note card",
+            "Create Poll card",
+            "Format: Bold (**text**)",
+            "Format: Italic (*text*)",
+            "Format: Strikethrough (~~text~~)",
+            "Format: Monospace (`code`)",
+            "Format: Bullet list (- item)",
             "Voice dictation"
         )
         MaterialAlertDialogBuilder(this)
-            .setTitle("Attach & Format")
-            .setItems(items) { _, which ->
-                when (which) {
-                    0 -> showCreateNoteDialog()
-                    1 -> showCreatePollDialog()
-                    2 -> insertSnippet("**bold**")
-                    3 -> insertSnippet("*italic*")
-                    4 -> insertSnippet("~~strike~~")
-                    5 -> insertSnippet("`code`")
-                    6 -> insertSnippet("\n- item")
-                    7 -> launchVoiceDictation()
+            .setTitle("Compose")
+            .setItems(items) { _, w ->
+                when (w) {
+                    0 -> showTemplatesPicker()
+                    1 -> showCreateNoteDialog()
+                    2 -> showCreatePollDialog()
+                    3 -> insertSnippet("**text**")
+                    4 -> insertSnippet("*text*")
+                    5 -> insertSnippet("~~text~~")
+                    6 -> insertSnippet("`code`")
+                    7 -> insertSnippet("\n- item")
+                    8 -> launchVoiceDictation()
                 }
             }
-            .setNegativeButton("Close", null)
-            .show()
+            .setNegativeButton("Close", null).show()
+    }
+
+    private fun showTemplatesPicker() {
+        val list = AppPrefs.getTemplates(this)
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Quick Replies")
+            .setItems(list.toTypedArray()) { _, w -> insertSnippet(list[w]) }
+            .setNegativeButton("Close", null).show()
     }
 
     private fun insertSnippet(snippet: String) {
         val cur = etMessage.text?.toString().orEmpty()
         val next = if (cur.isEmpty() || cur.endsWith(" ") || snippet.startsWith("\n")) cur + snippet else "$cur $snippet"
-        etMessage.setText(next)
-        etMessage.setSelection(next.length)
+        etMessage.setText(next); etMessage.setSelection(next.length)
     }
 
     private fun showVoiceOptionsSheet() {
         MaterialAlertDialogBuilder(this)
-            .setTitle("Voice & Attachments")
-            .setItems(arrayOf("Voice dictation → type into box", "Create Live Note card", "Open Nearby Walkie-Talkie")) { _, w ->
+            .setTitle("Voice")
+            .setItems(arrayOf("Voice dictation", "Quick Reply template", "Nearby Walkie-Talkie")) { _, w ->
                 when (w) {
                     0 -> launchVoiceDictation()
-                    1 -> showCreateNoteDialog()
+                    1 -> showTemplatesPicker()
                     2 -> startActivity(Intent(this, WalkieTalkieActivity::class.java))
                 }
             }
-            .setNegativeButton("Cancel", null)
-            .show()
+            .setNegativeButton("Cancel", null).show()
     }
 
     private fun launchVoiceDictation() {
         try {
             voiceDictationLauncher.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak your message…")
+                putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak your message")
             })
         } catch (_: ActivityNotFoundException) {
-            Toast.makeText(this, "Voice dictation not available on this phone", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Voice dictation unavailable", Toast.LENGTH_SHORT).show()
         }
     }
 
     private fun showCreateNoteDialog() {
         val pad = (18 * resources.displayMetrics.density).toInt()
-        val wrap = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(pad, pad / 2, pad, 0)
-        }
+        val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad / 2, pad, 0) }
         val etTitle = EditText(this).apply { hint = "Note title" }
-        val etBody = EditText(this).apply { hint = "Write note details…"; minLines = 3 }
+        val etBody = EditText(this).apply { hint = "Note details"; minLines = 3 }
         wrap.addView(etTitle); wrap.addView(etBody)
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Share Live Note Card")
-            .setView(wrap)
-            .setPositiveButton("Send Note") { _, _ ->
-                val title = etTitle.text?.toString()?.trim().orEmpty().ifEmpty { "Quick Note" }
+        MaterialAlertDialogBuilder(this).setTitle("Note Card").setView(wrap)
+            .setPositiveButton("Send") { _, _ ->
                 val body = etBody.text?.toString()?.trim().orEmpty()
                 if (body.isNotEmpty()) {
-                    etMessage.setText("$NOTE_PREFIX$title\n$body")
+                    etMessage.setText("$NOTE_PREFIX${etTitle.text?.toString()?.trim().orEmpty().ifEmpty { "Note" }}\n$body")
                     sendCurrentMessage("")
                 }
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+            }.setNegativeButton("Cancel", null).show()
     }
 
-    /** #10 Local interactive in-chat Poll card creator. */
     private fun showCreatePollDialog() {
         val pad = (18 * resources.displayMetrics.density).toInt()
-        val wrap = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(pad, pad / 2, pad, 0)
-        }
-        val etQ = EditText(this).apply { hint = "Poll question" }
+        val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad / 2, pad, 0) }
+        val etQ = EditText(this).apply { hint = "Question" }
         val etO1 = EditText(this).apply { hint = "Option 1" }
         val etO2 = EditText(this).apply { hint = "Option 2" }
         val etO3 = EditText(this).apply { hint = "Option 3 (optional)" }
         wrap.addView(etQ); wrap.addView(etO1); wrap.addView(etO2); wrap.addView(etO3)
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Create In-Chat Poll")
-            .setView(wrap)
-            .setPositiveButton("Send Poll") { _, _ ->
+        MaterialAlertDialogBuilder(this).setTitle("Poll Card").setView(wrap)
+            .setPositiveButton("Send") { _, _ ->
                 val q = etQ.text?.toString()?.trim().orEmpty()
                 val opts = listOf(etO1, etO2, etO3).map { it.text?.toString()?.trim().orEmpty() }.filter { it.isNotEmpty() }
-                if (q.isEmpty() || opts.size < 2) {
-                    Toast.makeText(this, "Enter a question and at least 2 options", Toast.LENGTH_SHORT).show()
-                } else {
+                if (q.isNotEmpty() && opts.size >= 2) {
                     etMessage.setText("$POLL_PREFIX$q|${opts.joinToString("|")}")
                     sendCurrentMessage("")
-                }
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+                } else Toast.makeText(this, "Enter a question and 2+ options", Toast.LENGTH_SHORT).show()
+            }.setNegativeButton("Cancel", null).show()
     }
 
     private fun handleLinkTap(rawUrl: String, item: SmsItem) {
         val safeUrl = LinkSafety.normalizeUrl(rawUrl)
-        if (!AppPrefs.isLinkProtectionEnabled(this)) {
-            openExternalUrl(safeUrl)
-            return
-        }
+        if (!AppPrefs.isLinkProtectionEnabled(this)) { openExternalUrl(safeUrl); return }
         val risk = LinkSafety.assess(rawUrl, item.address, item.body, isKnownContact)
         val badge = when (risk.level) {
-            LinkSafety.RiskLevel.HIGH -> "⚠ HIGH RISK"
-            LinkSafety.RiskLevel.MEDIUM -> "⚠ Pause & check"
-            LinkSafety.RiskLevel.LOW -> "Verify link"
+            LinkSafety.RiskLevel.HIGH -> "High Risk Link"
+            LinkSafety.RiskLevel.MEDIUM -> "Verify Link"
+            LinkSafety.RiskLevel.LOW -> "External Link"
         }
-        val reasonsText = if (risk.reasons.isEmpty()) "• No obvious scam markers" else risk.reasons.joinToString("\n") { "• $it" }
+        val reasonsText = if (risk.reasons.isEmpty()) "No obvious scam markers." else risk.reasons.joinToString("\n") { "• $it" }
         MaterialAlertDialogBuilder(this)
             .setTitle("$badge — ${risk.domain}")
-            .setMessage("Pause before opening this link:\n\n$safeUrl\n\n$reasonsText")
+            .setMessage("Pause before opening:\n\n$safeUrl\n\n$reasonsText")
             .setPositiveButton("Cancel", null)
-            .setNegativeButton("Open anyway") { _, _ -> openExternalUrl(safeUrl) }
-            .show()
+            .setNegativeButton("Open anyway") { _, _ -> openExternalUrl(safeUrl) }.show()
     }
 
     private fun openExternalUrl(url: String) {
         try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: ActivityNotFoundException) {
-            Toast.makeText(this, "No app found to open link", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "No browser available", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -963,41 +843,28 @@ class ChatActivity : AppCompatActivity() {
 
     private fun showThemeToast() {
         val info = AppPrefs.themeInfo(themeMode)
-        val density = resources.displayMetrics.density
-        val isLight = info.isLight
-        themeToast.text = "✦ ${info.label}  (${AppPrefs.themeIndexDisplay(themeMode)})"
-        themeToast.setTextColor(Color.parseColor(if (isLight) "#0F172A" else "#FFFFFF"))
+        val d = resources.displayMetrics.density
+        themeToast.text = "${info.label}  ·  ${AppPrefs.themeIndexDisplay(themeMode)}"
+        themeToast.setTextColor(Color.parseColor(if (info.isLight) "#151E2B" else "#ECEEF2"))
         themeToast.background = GradientDrawable().apply {
-            cornerRadius = 20f * density
-            setColor(Color.parseColor(if (isLight) "#EEFFFFFF" else "#CC101420"))
-            setStroke((1f * density).toInt().coerceAtLeast(1), accentColor())
+            cornerRadius = 18f * d
+            setColor(Color.parseColor(if (info.isLight) "#F2FFFFFF" else "#E6111419"))
+            setStroke((0.8f * d).toInt().coerceAtLeast(1), Color.parseColor(if (info.isLight) "#22000000" else "#33FFFFFF"))
         }
         themeToast.visibility = View.VISIBLE
         themeToast.animate().cancel()
-        themeToast.translationY = -12f
-        themeToast.alpha = 0f
-        themeToast.animate().alpha(1f).translationY(0f).setDuration(190L).start()
+        themeToast.translationY = -8f; themeToast.alpha = 0f
+        themeToast.animate().alpha(1f).translationY(0f).setDuration(180L).start()
         floatHandler.removeCallbacks(toastHideRunnable)
-        floatHandler.postDelayed(toastHideRunnable, 1250L)
+        floatHandler.postDelayed(toastHideRunnable, 1200L)
     }
 
-    private fun accentColor(): Int = Color.parseColor(
-        when (themeMode) {
-            AppPrefs.THEME_AURORA -> "#34D399"
-            AppPrefs.THEME_CRIMSON -> "#FB7185"
-            AppPrefs.THEME_OCEAN -> "#22D3EE"
-            AppPrefs.THEME_GOLD -> "#FBBF24"
-            AppPrefs.THEME_NEBULA -> "#A78BFA"
-            AppPrefs.THEME_LIGHT -> "#0F5C6E"
-            else -> "#7DD3FC"
-        }
-    )
-
     private fun applyThemeMode(animate: Boolean) {
-        val density = resources.displayMetrics.density
-        val isLight = AppPrefs.isLightTheme(themeMode)
-        val isCosmic = AppPrefs.isCosmicTheme(themeMode)
-        val accent = accentColor()
+        val d = resources.displayMetrics.density
+        val info = AppPrefs.themeInfo(themeMode)
+        val isLight = info.isLight
+        val isCosmic = info.isCosmic
+        val accent = Color.parseColor(info.accentHex)
 
         WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = isLight
         if (isCosmic) {
@@ -1011,47 +878,41 @@ class ChatActivity : AppCompatActivity() {
             galaxyView.pauseAnimation()
             galaxyView.visibility = View.GONE
             floatHandler.removeCallbacks(bubbleFloatRunnable)
-            outerFrame.setBackgroundColor(Color.parseColor(if (isLight) "#F2F6F8" else "#0A0D10"))
+            outerFrame.setBackgroundColor(
+                when (themeMode) {
+                    AppPrefs.THEME_SILVER -> Color.parseColor("#F4F5F7")
+                    AppPrefs.THEME_GRAPHITE -> Color.parseColor("#111418")
+                    else -> Color.BLACK
+                }
+            )
             for (i in 0 until recycler.childCount) recycler.getChildAt(i)?.translationY = 0f
         }
 
         topBar.setBackgroundColor(
             when {
-                isLight -> Color.WHITE
-                themeMode == AppPrefs.THEME_GALAXY -> Color.parseColor("#B8000000")
-                isCosmic -> Color.parseColor("#B0090D18")
-                else -> Color.parseColor("#E6101519")
+                isLight -> Color.parseColor("#F5F4F5F7")
+                themeMode == AppPrefs.THEME_GRAPHITE -> Color.parseColor("#EE14181D")
+                else -> Color.parseColor("#E60B0D11")
             }
         )
-        val titleCol = Color.parseColor(if (isLight) "#142026" else "#F5F8FF")
-        val subCol = Color.parseColor(if (isLight) "#5C6F76" else "#A2B0C7")
+        val titleCol = Color.parseColor(if (isLight) "#151E2B" else "#ECEEF2")
+        val subCol = Color.parseColor(if (isLight) "#647080" else "#8D94A1")
         tvTitle.setTextColor(titleCol)
         tvSub.setTextColor(subCol)
         btnBack.imageTintList = ColorStateList.valueOf(titleCol)
-        btnAttach.imageTintList = ColorStateList.valueOf(accent)
-        btnVoice.imageTintList = ColorStateList.valueOf(accent)
+        btnAttach.imageTintList = ColorStateList.valueOf(subCol)
+        btnVoice.imageTintList = ColorStateList.valueOf(subCol)
         btnDate.setTextColor(accent)
         btnOptions.setTextColor(titleCol)
 
-        val pillBg = when {
-            isLight -> Color.WHITE
-            themeMode == AppPrefs.THEME_GALAXY -> Color.parseColor("#CC0E0E14")
-            isCosmic -> Color.parseColor("#C011162A")
-            else -> Color.parseColor("#181E23")
-        }
-        val pillStroke = Color.parseColor(if (isLight) "#D0DCE0" else "#38FFFFFF")
-        etMessage.background = GradientDrawable().apply {
-            cornerRadius = 24f * density; setColor(pillBg); setStroke((1f * density).toInt().coerceAtLeast(1), pillStroke)
-        }
-        etMessage.setTextColor(titleCol)
-        etMessage.setHintTextColor(subCol)
-        recipientRow.background = GradientDrawable().apply {
-            cornerRadius = 24f * density; setColor(pillBg); setStroke((1f * density).toInt().coerceAtLeast(1), pillStroke)
-        }
-        etRecipient.setTextColor(titleCol)
-        etRecipient.setHintTextColor(subCol)
+        val pillBg = Color.parseColor(if (isLight) "#FFFFFF" else "#141820")
+        val pillStroke = Color.parseColor(if (isLight) "#1F000000" else "#26FFFFFF")
+        etMessage.background = GradientDrawable().apply { cornerRadius = 22f * d; setColor(pillBg); setStroke((0.8f * d).toInt().coerceAtLeast(1), pillStroke) }
+        etMessage.setTextColor(titleCol); etMessage.setHintTextColor(subCol)
+        recipientRow.background = GradientDrawable().apply { cornerRadius = 22f * d; setColor(pillBg); setStroke((0.8f * d).toInt().coerceAtLeast(1), pillStroke) }
+        etRecipient.setTextColor(titleCol); etRecipient.setHintTextColor(subCol)
         btnSend.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(accent) }
-        btnSend.imageTintList = ColorStateList.valueOf(Color.parseColor(if (isLight) "#FFFFFF" else "#050A12"))
+        btnSend.imageTintList = ColorStateList.valueOf(Color.parseColor(if (isLight) "#FFFFFF" else "#0A0E14"))
 
         shouldAnimateBatch = false
         bubbleAdapter.notifyDataSetChanged()
@@ -1059,25 +920,15 @@ class ChatActivity : AppCompatActivity() {
 
     private fun setupDualSimSelector() {
         val sims = SmsRepository.getActiveSims(this)
-        if (sims.size < 2) {
-            simGroup.visibility = View.GONE
-            selectedSubId = sims.firstOrNull()?.subscriptionId
-            return
-        }
-        simGroup.visibility = View.VISIBLE
-        simGroup.removeAllViews()
+        if (sims.size < 2) { simGroup.visibility = View.GONE; selectedSubId = sims.firstOrNull()?.subscriptionId; return }
+        simGroup.visibility = View.VISIBLE; simGroup.removeAllViews()
         selectedSubId = sims.first().subscriptionId
         sims.forEachIndexed { idx, sim ->
             simGroup.addView(Chip(this).apply {
-                id = View.generateViewId()
-                text = sim.label
-                isCheckable = true
-                isChecked = idx == 0
+                id = View.generateViewId(); text = sim.label; isCheckable = true; isChecked = idx == 0
                 chipBackgroundColor = ContextCompat.getColorStateList(context, R.color.chip_bg_selector)
                 setTextColor(ContextCompat.getColorStateList(context, R.color.chip_text_selector))
-                chipStrokeWidth = 0f
-                setEnsureMinTouchTargetSize(false)
-                textSize = 11.5f
+                chipStrokeWidth = 0f; setEnsureMinTouchTargetSize(false); textSize = 11.5f
                 setOnClickListener { selectedSubId = sim.subscriptionId }
             })
         }
@@ -1087,19 +938,18 @@ class ChatActivity : AppCompatActivity() {
         super.onResume()
         applyComposePrefs()
         applyChatWallpaper()
-        val latestTheme = AppPrefs.getThemeMode(this)
-        if (latestTheme != themeMode) {
-            themeMode = latestTheme
-            applyThemeMode(animate = false)
-        } else if (AppPrefs.isCosmicTheme(themeMode)) {
-            galaxyView.resumeAnimation()
-            floatHandler.removeCallbacks(bubbleFloatRunnable)
-            floatHandler.post(bubbleFloatRunnable)
-        }
+        val latest = AppPrefs.getThemeMode(this)
+        if (latest != themeMode) { themeMode = latest; applyThemeMode(animate = false) }
+        else if (AppPrefs.isCosmicTheme(themeMode)) { galaxyView.resumeAnimation(); floatHandler.removeCallbacks(bubbleFloatRunnable); floatHandler.post(bubbleFloatRunnable) }
     }
 
     override fun onPause() {
         super.onPause()
+        // Auto-save unsent draft cleanly
+        if (!messageSentJustNow && senderKey.isNotEmpty()) {
+            AppPrefs.saveDraft(this, senderKey, etMessage.text?.toString().orEmpty())
+        }
+        messageSentJustNow = false
         floatHandler.removeCallbacks(bubbleFloatRunnable)
         galaxyView.pauseAnimation()
     }
@@ -1115,11 +965,14 @@ class ChatActivity : AppCompatActivity() {
         val display = SmsRepository.resolveContactName(this, addr)
         isKnownContact = display != addr && display.isNotBlank()
         tvTitle.text = display
-        val palette = listOf("#D3E3FD" to "#0B57D0", "#C4EED0" to "#146C2E", "#E9D5FF" to "#6B21A8", "#FFE0B2" to "#B45309", "#CCFBF1" to "#0F766E")
-        val (bg, fg) = palette[abs(display.lowercase(Locale.ROOT).hashCode()) % palette.size]
+        val isLight = AppPrefs.isLightTheme(themeMode)
         tvAvatar.text = display.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString() ?: "#"
-        tvAvatar.setTextColor(Color.parseColor(fg))
-        tvAvatar.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.parseColor(bg)) }
+        tvAvatar.setTextColor(Color.parseColor(if (isLight) "#1F2C3D" else "#C6D3E5"))
+        tvAvatar.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(Color.parseColor(if (isLight) "#E5E9F0" else "#1E2530"))
+            setStroke((0.8f * resources.displayMetrics.density).toInt().coerceAtLeast(1), Color.parseColor(if (isLight) "#18000000" else "#26FFFFFF"))
+        }
         recipientRow.visibility = View.GONE
         btnDeleteThread.visibility = View.VISIBLE
         btnDate.visibility = View.VISIBLE
@@ -1139,7 +992,7 @@ class ChatActivity : AppCompatActivity() {
                 messages = loaded
                 latestMessageId = loaded.lastOrNull()?.id
                 val smsOnlyTag = if (AppPrefs.isSmsOnlyForSender(this, senderKey)) " · SMS only" else ""
-                tvSub.text = "${loaded.size} msg${if (loaded.size == 1) "" else "s"}$smsOnlyTag"
+                tvSub.text = "${loaded.size} message${if (loaded.size == 1) "" else "s"}$smsOnlyTag"
                 updateUnknownBannerVisibility()
                 shouldAnimateBatch = animateIn || (prevLast != null && prevLast != latestMessageId)
                 bubbleAdapter.submit(loaded, animateAll = animateIn)
@@ -1156,21 +1009,11 @@ class ChatActivity : AppCompatActivity() {
 
         val key = SmsClassifier.normalizeSenderKey(to)
         val smsOnly = FeatureFlags.PER_CONTACT_SMS_ONLY && AppPrefs.isSmsOnlyForSender(this, key)
-        val prepared = if (smsOnly) {
-            RichTextFormatter.stripFormatting(rawBody)
-        } else {
+        val prepared = if (smsOnly) RichTextFormatter.stripFormatting(rawBody) else {
             val withEffect = if (effectPrefix.isNotEmpty() && !rawBody.startsWith(effectPrefix)) "$effectPrefix$rawBody" else rawBody
             if (replyPrefix != null) "$replyPrefix\n$withEffect" else withEffect
         }
 
-        if (!isReduceMotion()) {
-            btnSend.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-            btnSend.animate().scaleX(0.78f).scaleY(0.78f).setDuration(85L).withEndAction {
-                btnSend.animate().scaleX(1f).scaleY(1f).setInterpolator(OvershootInterpolator(2.2f)).setDuration(220L).start()
-            }.start()
-        }
-
-        pendingEffectPrefix = ""
         btnSend.isEnabled = false
         executor.execute {
             val res = SmsRepository.sendSms(this, to, prepared, selectedSubId)
@@ -1178,16 +1021,16 @@ class ChatActivity : AppCompatActivity() {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 btnSend.isEnabled = true
                 if (res.success) {
+                    messageSentJustNow = true
                     etMessage.text?.clear()
+                    AppPrefs.clearDraft(this, key)
                     clearReplyBanner()
                     if (threadAddress.isEmpty()) {
                         threadAddress = to
-                        senderKey = SmsClassifier.normalizeSenderKey(to)
+                        senderKey = key
                         styleHeaderForAddress(to)
                     }
-                    if (!isReduceMotion() && (effectPrefix == EFFECT_CONFETTI || AppPrefs.isCosmicTheme(themeMode))) {
-                        galaxyView.triggerBurst()
-                    }
+                    if (!isReduceMotion() && effectPrefix == EFFECT_CONFETTI) galaxyView.triggerBurst()
                     loadThread(animateIn = false)
                 } else {
                     Toast.makeText(this, "Send failed: ${res.error ?: "unknown"}", Toast.LENGTH_LONG).show()
@@ -1213,7 +1056,7 @@ class ChatActivity : AppCompatActivity() {
         MaterialAlertDialogBuilder(this)
             .setTitle("Delete ${ids.size} messages from ${tvTitle.text}?")
             .setMessage("This permanently removes the entire conversation.")
-            .setPositiveButton("Delete all") { _, _ ->
+            .setPositiveButton("Delete") { _, _ ->
                 executor.execute {
                     val res = SmsRepository.deleteMessages(contentResolver, ids)
                     runOnUiThread {
@@ -1223,8 +1066,7 @@ class ChatActivity : AppCompatActivity() {
                     }
                 }
             }
-            .setNegativeButton("Cancel", null)
-            .show()
+            .setNegativeButton("Cancel", null).show()
     }
 
     private inner class BubbleAdapter(
@@ -1236,9 +1078,7 @@ class ChatActivity : AppCompatActivity() {
         private val animatedIds = HashSet<String>()
 
         fun submit(list: List<SmsItem>, animateAll: Boolean) {
-            data = list
-            if (animateAll) animatedIds.clear()
-            notifyDataSetChanged()
+            data = list; if (animateAll) animatedIds.clear(); notifyDataSetChanged()
         }
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH =
@@ -1248,29 +1088,26 @@ class ChatActivity : AppCompatActivity() {
 
         override fun onBindViewHolder(holder: VH, position: Int) {
             val item = data[position]
-            val density = holder.itemView.resources.displayMetrics.density
-            val isSent = item.type == Telephony.Sms.MESSAGE_TYPE_SENT
-            val isLight = AppPrefs.isLightTheme(themeMode)
-            val isLatestIncoming = !isSent && position == data.lastIndex
+            val d = holder.itemView.resources.displayMetrics.density
+            val isSent = item.type == Telephony.Sms.MESSAGE_TYPE_SENT || item.type == Telephony.Sms.MESSAGE_TYPE_FAILED
+            val isFailed = item.type == Telephony.Sms.MESSAGE_TYPE_FAILED || item.status == Telephony.Sms.STATUS_FAILED
+            val info = AppPrefs.themeInfo(themeMode)
+            val isLight = info.isLight
+            val accent = Color.parseColor(info.accentHex)
             val isStarred = AppPrefs.isStarred(holder.itemView.context, item.id)
             val smsOnly = AppPrefs.isSmsOnlyForSender(holder.itemView.context, senderKey)
-            val accent = accentColor()
 
             holder.alignRow.gravity = if (isSent) Gravity.END else Gravity.START
             val lp = holder.wrap.layoutParams as LinearLayout.LayoutParams
-            lp.marginStart = if (isSent) (46 * density).toInt() else 0
-            lp.marginEnd = if (isSent) 0 else (46 * density).toInt()
+            lp.marginStart = if (isSent) (52 * d).toInt() else 0
+            lp.marginEnd = if (isSent) 0 else (52 * d).toInt()
             holder.wrap.layoutParams = lp
 
-            // Detect special card prefixes (#3 Effects, #5 Note, #10 Poll)
             val isNote = !smsOnly && item.body.startsWith(NOTE_PREFIX)
             val isPoll = !smsOnly && FeatureFlags.IN_CHAT_POLLS && item.body.startsWith(POLL_PREFIX)
             val isInk = !smsOnly && item.body.startsWith(EFFECT_INK) && !revealedInkIds.contains(item.id)
             val isSlam = !smsOnly && item.body.startsWith(EFFECT_SLAM)
-            val cleanRaw = item.body
-                .removePrefix(EFFECT_CONFETTI)
-                .removePrefix(EFFECT_SLAM)
-                .removePrefix(EFFECT_INK)
+            val cleanRaw = item.body.removePrefix(EFFECT_CONFETTI).removePrefix(EFFECT_SLAM).removePrefix(EFFECT_INK)
 
             val noteTitle: String?
             val displayBody: String
@@ -1278,95 +1115,82 @@ class ChatActivity : AppCompatActivity() {
                 isNote -> {
                     val stripped = cleanRaw.removePrefix(NOTE_PREFIX)
                     val nl = stripped.indexOf('\n')
-                    noteTitle = if (nl >= 0) stripped.substring(0, nl).ifBlank { "Note" } else "Note"
+                    noteTitle = if (nl >= 0) stripped.substring(0, nl).ifBlank { "NOTE" } else "NOTE"
                     displayBody = if (nl >= 0) stripped.substring(nl + 1).trim() else stripped
                 }
                 isPoll -> {
                     val parts = cleanRaw.removePrefix(POLL_PREFIX).split("|").map { it.trim() }.filter { it.isNotEmpty() }
                     noteTitle = "POLL"
                     val vote = AppPrefs.getPollVote(holder.itemView.context, item.id)
-                    val q = parts.firstOrNull() ?: "Poll"
-                    val opts = parts.drop(1)
-                    displayBody = q + "\n" + opts.mapIndexed { idx, o ->
-                        if (idx == vote) "◉ $o  (voted)" else "○ $o"
+                    displayBody = (parts.firstOrNull() ?: "Poll") + "\n" + parts.drop(1).mapIndexed { idx, o ->
+                        if (idx == vote) "●  $o  (selected)" else "○  $o"
                     }.joinToString("\n")
                 }
                 isInk -> {
-                    noteTitle = "Invisible Ink"
-                    displayBody = "Tap bubble to reveal message"
+                    noteTitle = "HIDDEN MESSAGE"
+                    displayBody = "Tap to reveal"
                 }
-                else -> {
-                    noteTitle = null
-                    displayBody = cleanRaw
-                }
+                else -> { noteTitle = null; displayBody = cleanRaw }
             }
 
-            val big = if (isNote || isPoll) 16f * density else 20f * density
-            val tail = if (isNote || isPoll) 16f * density else 5f * density
+            // Refined rounded-rectangle bubbles (14dp + subtle 4dp tail)
+            val big = 14f * d
+            val tail = 4f * d
             val radii = if (isSent) floatArrayOf(big, big, big, big, tail, tail, big, big) else floatArrayOf(big, big, big, big, big, big, tail, tail)
-
             holder.box.background = GradientDrawable().apply {
                 cornerRadii = radii
                 when {
+                    isFailed -> {
+                        setColor(Color.parseColor(if (isLight) "#FBECEE" else "#2B1619"))
+                        setStroke((0.9f * d).toInt().coerceAtLeast(1), Color.parseColor("#D9777F"))
+                    }
                     isNote -> {
-                        setColor(Color.parseColor(if (isLight) "#FFFBEB" else "#D91C1910"))
-                        setStroke((1.5f * density).toInt().coerceAtLeast(1), Color.parseColor("#FBBF24"))
+                        setColor(Color.parseColor(if (isLight) "#F7F4ED" else "#1A1916"))
+                        setStroke((0.9f * d).toInt().coerceAtLeast(1), Color.parseColor("#88C8B698"))
                     }
                     isPoll -> {
-                        setColor(Color.parseColor(if (isLight) "#EEF2FF" else "#D9141830"))
-                        setStroke((1.5f * density).toInt().coerceAtLeast(1), Color.parseColor("#818CF8"))
+                        setColor(Color.parseColor(if (isLight) "#EEF1F6" else "#151B26"))
+                        setStroke((0.9f * d).toInt().coerceAtLeast(1), accent)
                     }
                     isInk -> {
-                        setColor(Color.parseColor("#CC1E293B"))
-                        setStroke((1.3f * density).toInt().coerceAtLeast(1), accent)
+                        setColor(Color.parseColor(if (isLight) "#E5E8EE" else "#191E26"))
+                        setStroke((0.9f * d).toInt().coerceAtLeast(1), accent)
                     }
-                    isSent -> setColor(accent)
-                    else -> {
-                        val recvBg = when {
-                            isLight -> Color.WHITE
-                            themeMode == AppPrefs.THEME_GALAXY -> Color.parseColor("#C7111118")
-                            themeMode == AppPrefs.THEME_AURORA -> Color.parseColor("#C0081B18")
-                            themeMode == AppPrefs.THEME_CRIMSON -> Color.parseColor("#C0200A14")
-                            themeMode == AppPrefs.THEME_OCEAN -> Color.parseColor("#C0071B2E")
-                            themeMode == AppPrefs.THEME_GOLD -> Color.parseColor("#C0171207")
-                            else -> Color.parseColor("#C0131A38")
+                    isSent -> {
+                        val sentBg = when {
+                            isLight -> Color.parseColor("#1D2D44")
+                            themeMode == AppPrefs.THEME_GRAPHITE -> Color.parseColor("#2A2620")
+                            themeMode == AppPrefs.THEME_PINE -> Color.parseColor("#182926")
+                            else -> Color.parseColor("#1B283B")
                         }
+                        setColor(sentBg)
+                        setStroke((0.75f * d).toInt().coerceAtLeast(1), Color.parseColor(if (isLight) "#10000000" else "#26FFFFFF"))
+                    }
+                    else -> {
+                        val recvBg = if (isLight) Color.WHITE else Color.parseColor("#13161C")
                         setColor(recvBg)
-                        setStroke(
-                            if (isLatestIncoming) (1.6f * density).toInt().coerceAtLeast(1) else (1f * density).toInt().coerceAtLeast(1),
-                            if (isLatestIncoming) accent else Color.parseColor(if (isLight) "#D5E1E5" else "#40FFFFFF")
-                        )
+                        setStroke((0.75f * d).toInt().coerceAtLeast(1), Color.parseColor(if (isLight) "#16000000" else "#1FFFFFFF"))
                     }
                 }
             }
 
             if (noteTitle != null) {
                 holder.noteHeader.visibility = View.VISIBLE
-                holder.noteTitle.text = noteTitle
-                holder.noteTitle.setTextColor(Color.parseColor(if (isPoll) "#A5B4FC" else if (isInk) "#BAE6FD" else if (isLight) "#92400E" else "#FDE68A"))
-                holder.noteIcon.imageTintList = ColorStateList.valueOf(Color.parseColor(if (isPoll) "#818CF8" else "#FBBF24"))
+                holder.noteTitle.text = noteTitle.uppercase(Locale.ROOT)
+                holder.noteTitle.setTextColor(accent)
+                holder.noteIcon.imageTintList = ColorStateList.valueOf(accent)
             } else {
                 holder.noteHeader.visibility = View.GONE
             }
 
             val txtColor = when {
-                isNote && isLight -> Color.parseColor("#1F2937")
-                isNote -> Color.parseColor("#FEF3C7")
-                isPoll && isLight -> Color.parseColor("#1E1B4B")
-                isPoll -> Color.parseColor("#E0E7FF")
-                isInk -> Color.parseColor("#CBD5E1")
-                isSent && isLight -> Color.WHITE
-                isSent -> Color.parseColor("#040912")
-                isLight -> Color.parseColor("#142026")
-                else -> Color.parseColor("#F5F8FF")
+                isSent && isLight -> Color.parseColor("#F5F7FA")
+                isLight -> Color.parseColor("#18202C")
+                else -> Color.parseColor("#E6E9EF")
             }
 
-            // #2 Inline Markdown Rich Text Formatting + #6 Guarded Link Spans
             val spannable: SpannableStringBuilder = if (!smsOnly && !isInk && FeatureFlags.RICH_TEXT_MARKDOWN) {
-                RichTextFormatter.formatToSpannable(
-                    displayBody,
-                    if (isSent && !isLight) 0x33000000 else 0x337DD3FC
-                )
+                RichTextFormatter.formatToSpannable(displayBody, if (isLight) 0x1A000000 else 0x26FFFFFF)
             } else {
                 SpannableStringBuilder(displayBody)
             }
@@ -1375,7 +1199,7 @@ class ChatActivity : AppCompatActivity() {
                 val plain = spannable.toString()
                 val linkMatches = LinkSafety.URL_REGEX.findAll(plain).toList()
                 if (linkMatches.isNotEmpty()) {
-                    val linkCol = if (isSent && !isLight) Color.parseColor("#0F172A") else Color.parseColor("#FBBF24")
+                    val linkCol = if (isSent && isLight) Color.parseColor("#BDD0EB") else accent
                     for (m in linkMatches) {
                         val raw = m.value.trimEnd('.', ',', ';', ':', '!', '?')
                         val endIdx = m.range.first + raw.length
@@ -1387,90 +1211,73 @@ class ChatActivity : AppCompatActivity() {
                         }
                     }
                     holder.text.movementMethod = LinkMovementMethod.getInstance()
-                } else {
-                    holder.text.movementMethod = null
-                }
-            } else {
-                holder.text.movementMethod = null
-            }
+                } else holder.text.movementMethod = null
+            } else holder.text.movementMethod = null
 
-            if (FeatureFlags.WALLPAPERS_AND_FONTS) {
-                AppPrefs.applyGlobalFont(holder.text, holder.itemView.context)
-            }
+            if (FeatureFlags.WALLPAPERS_AND_FONTS) AppPrefs.applyGlobalFont(holder.text, holder.itemView.context)
             holder.text.text = spannable
             holder.text.setTextColor(txtColor)
-            val starPrefix = if (isStarred) "★ " else ""
+            val starPrefix = if (isStarred) "Starred · " else ""
             holder.time.text = "$starPrefix${timeFmt.format(Date(item.dateMillis))}"
             holder.time.setTextColor(txtColor)
-            holder.time.alpha = 0.72f
+            holder.time.alpha = 0.56f
 
-            // #2 Corner Read Receipts
+            // Compact corner read-receipt ring
             if (isSent) {
                 holder.receipt.visibility = View.VISIBLE
                 val (symbol, filled, ringColor) = when {
+                    isFailed -> Triple("!", true, Color.parseColor("#D9777F"))
                     item.status == Telephony.Sms.STATUS_PENDING -> Triple("…", false, accent)
-                    item.status == Telephony.Sms.STATUS_FAILED -> Triple("!", true, Color.parseColor("#EF4444"))
                     item.status == Telephony.Sms.STATUS_COMPLETE && item.isRead -> Triple("✓✓", true, accent)
                     item.status == Telephony.Sms.STATUS_COMPLETE -> Triple("✓✓", false, accent)
                     else -> Triple("✓", false, accent)
                 }
                 holder.receipt.text = symbol
-                holder.receipt.setTextColor(if (filled) Color.parseColor("#050A12") else Color.parseColor(if (isLight) "#0F5C6E" else "#E2E8F0"))
+                holder.receipt.setTextColor(if (filled) Color.parseColor("#0A0E14") else Color.parseColor(if (isLight) "#1B2432" else "#DCE2EC"))
                 holder.receipt.background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
-                    setColor(if (filled) ringColor else Color.parseColor(if (isLight) "#FFFFFF" else "#E60C111E"))
-                    setStroke((1.3f * density).toInt().coerceAtLeast(1), ringColor)
+                    setColor(if (filled) ringColor else Color.parseColor(if (isLight) "#FFFFFF" else "#111419"))
+                    setStroke((1.1f * d).toInt().coerceAtLeast(1), ringColor)
                 }
             } else {
                 holder.receipt.visibility = View.GONE
             }
 
-            // #2 Swipe-left Revealed Metadata
             if (showSideMeta) {
                 holder.sideMeta.visibility = View.VISIBLE
                 holder.sideTime.text = shortTimeFmt.format(Date(item.dateMillis))
-                holder.sideTime.setTextColor(Color.parseColor(if (isLight) "#475569" else "#CBD5E1"))
-                holder.sideStatus.text = if (smsOnly) "SMS-only" else "SMS"
-                holder.sideLock.imageTintList = ColorStateList.valueOf(Color.parseColor("#94A3B8"))
+                holder.sideTime.setTextColor(Color.parseColor(if (isLight) "#5B6573" else "#9DA4B2"))
+                holder.sideStatus.text = if (smsOnly) "SMS only" else "SMS"
+                holder.sideLock.imageTintList = ColorStateList.valueOf(Color.parseColor("#7D8492"))
             } else {
                 holder.sideMeta.visibility = View.GONE
             }
 
-            // Reaction Pill
             val rxn = AppPrefs.getReaction(holder.itemView.context, item.id)
             if (rxn != null) {
                 holder.reaction.text = rxn
                 holder.reaction.background = GradientDrawable().apply {
-                    cornerRadius = 12f * density
-                    setColor(Color.parseColor(if (isLight) "#FFFFFF" else "#E6141926"))
-                    setStroke((1f * density).toInt().coerceAtLeast(1), accent)
+                    cornerRadius = 10f * d
+                    setColor(Color.parseColor(if (isLight) "#FFFFFF" else "#181C24"))
+                    setStroke((0.8f * d).toInt().coerceAtLeast(1), Color.parseColor(if (isLight) "#22000000" else "#33FFFFFF"))
                 }
                 holder.reaction.visibility = View.VISIBLE
-            } else {
-                holder.reaction.visibility = View.GONE
-            }
+            } else holder.reaction.visibility = View.GONE
 
-            // Pop-in / Slam entrance animation (respects Reduce Motion!)
+            // Calm, refined entrance glide (zero cartoonish bounce)
             if (shouldAnimateBatch && !isReduceMotion() && AppPrefs.isChatAnimationsEnabled(holder.itemView.context) &&
                 !animatedIds.contains(item.id) && position >= (data.size - 10).coerceAtLeast(0)) {
                 animatedIds.add(item.id)
-                val fromBottomIdx = (data.lastIndex - position).coerceIn(0, 9)
+                val fromBottom = (data.lastIndex - position).coerceIn(0, 9)
                 holder.box.alpha = 0f
                 if (isSlam) {
-                    holder.box.scaleX = 1.9f
-                    holder.box.scaleY = 1.9f
-                    holder.box.translationX = 0f
-                    holder.box.translationY = 0f
-                    holder.box.animate().alpha(1f).scaleX(1f).scaleY(1f)
-                        .setDuration(300L).setInterpolator(OvershootInterpolator(1.9f)).start()
+                    holder.box.scaleX = 1.35f; holder.box.scaleY = 1.35f; holder.box.translationY = 0f
+                    holder.box.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(260L).setInterpolator(OvershootInterpolator(1.25f)).start()
                 } else {
-                    holder.box.scaleX = 0.68f
-                    holder.box.scaleY = 0.68f
-                    holder.box.translationX = (if (isSent) 28f else -28f) * density
-                    holder.box.translationY = 18f * density
-                    holder.box.animate().alpha(1f).scaleX(1f).scaleY(1f).translationX(0f).translationY(0f)
-                        .setStartDelay(fromBottomIdx * 42L).setDuration(350L)
-                        .setInterpolator(OvershootInterpolator(1.38f)).start()
+                    holder.box.scaleX = 1f; holder.box.scaleY = 1f
+                    holder.box.translationY = 12f * d
+                    holder.box.animate().alpha(1f).translationY(0f).setStartDelay(fromBottom * 28L)
+                        .setDuration(240L).setInterpolator(DecelerateInterpolator(1.8f)).start()
                 }
             } else {
                 holder.box.animate().cancel()
@@ -1480,34 +1287,20 @@ class ChatActivity : AppCompatActivity() {
 
             holder.box.setOnClickListener {
                 when {
-                    isInk -> {
-                        revealedInkIds.add(item.id)
-                        notifyItemChanged(position)
-                        holder.box.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                    }
+                    isInk -> { revealedInkIds.add(item.id); notifyItemChanged(position) }
                     isPoll -> {
                         val parts = cleanRaw.removePrefix(POLL_PREFIX).split("|").map { it.trim() }.filter { it.isNotEmpty() }
-                        val q = parts.firstOrNull() ?: "Poll"
                         val opts = parts.drop(1).toTypedArray()
                         if (opts.isNotEmpty()) {
-                            MaterialAlertDialogBuilder(this@ChatActivity)
-                                .setTitle(q)
-                                .setItems(opts) { _, which ->
-                                    AppPrefs.setPollVote(this@ChatActivity, item.id, which)
-                                    notifyItemChanged(position)
-                                    Toast.makeText(this@ChatActivity, "Voted: ${opts[which]}", Toast.LENGTH_SHORT).show()
-                                }
-                                .setNegativeButton("Close", null)
-                                .show()
+                            MaterialAlertDialogBuilder(this@ChatActivity).setTitle(parts.firstOrNull() ?: "Poll")
+                                .setItems(opts) { _, w -> AppPrefs.setPollVote(this@ChatActivity, item.id, w); notifyItemChanged(position) }
+                                .setNegativeButton("Close", null).show()
                         }
                     }
                     else -> onTap(item, holder.wrap)
                 }
             }
-            holder.box.setOnLongClickListener {
-                onLongClick(item, holder.wrap)
-                true
-            }
+            holder.box.setOnLongClickListener { onLongClick(item, holder.wrap); true }
         }
 
         inner class VH(v: View) : RecyclerView.ViewHolder(v) {
