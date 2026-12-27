@@ -24,15 +24,15 @@
             android:layout_height="wrap_content"
             android:background="@android:color/transparent">
 
-            <!-- Mode 1: Google Messages Floating Pill Search Header -->
+            <!-- Mode 1: Floating Frosted Glass Search Header -->
             <LinearLayout
                 android:id="@+id/header_search"
                 android:layout_width="match_parent"
                 android:layout_height="52dp"
-                android:layout_marginStart="16dp"
-                android:layout_marginEnd="16dp"
+                android:layout_marginStart="14dp"
+                android:layout_marginEnd="14dp"
                 android:layout_marginTop="10dp"
-                android:layout_marginBottom="6dp"
+                android:layout_marginBottom="4dp"
                 android:background="@drawable/bg_search_pill"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
@@ -40,8 +40,8 @@
                 android:paddingEnd="8dp">
 
                 <ImageView
-                    android:layout_width="22dp"
-                    android:layout_height="22dp"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
                     android:contentDescription="Search"
                     android:src="@drawable/ic_search" />
 
@@ -50,7 +50,7 @@
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
                     android:layout_weight="1"
-                    android:layout_marginStart="12dp"
+                    android:layout_marginStart="10dp"
                     android:background="@null"
                     android:hint="Search messages"
                     android:imeOptions="actionSearch"
@@ -58,12 +58,12 @@
                     android:maxLines="1"
                     android:textColor="@color/gm_text_primary"
                     android:textColorHint="@color/gm_text_secondary"
-                    android:textSize="16sp" />
+                    android:textSize="15sp" />
 
                 <ImageButton
                     android:id="@+id/btn_clear_search"
-                    android:layout_width="36dp"
-                    android:layout_height="36dp"
+                    android:layout_width="34dp"
+                    android:layout_height="34dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:contentDescription="Clear search"
                     android:src="@drawable/ic_close"
@@ -101,18 +101,18 @@
                     android:layout_width="36dp"
                     android:layout_height="36dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
-                    android:contentDescription="Setup guide"
+                    android:contentDescription="Setup &amp; security"
                     android:src="@drawable/ic_help"
                     app:tint="@color/gm_text_secondary" />
             </LinearLayout>
 
-            <!-- Mode 2: Google Messages Contextual Selection Action Bar -->
+            <!-- Mode 2: Contextual Selection Bar -->
             <LinearLayout
                 android:id="@+id/header_selection"
                 android:layout_width="match_parent"
                 android:layout_height="56dp"
                 android:layout_marginTop="6dp"
-                android:layout_marginBottom="6dp"
+                android:layout_marginBottom="4dp"
                 android:background="@color/gm_primary_container"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
@@ -137,7 +137,7 @@
                     android:layout_marginStart="8dp"
                     android:text="1 selected"
                     android:textColor="@color/gm_on_primary_container"
-                    android:textSize="19sp"
+                    android:textSize="18sp"
                     android:textStyle="bold" />
 
                 <ImageButton
@@ -161,16 +161,16 @@
             </LinearLayout>
         </FrameLayout>
 
-        <!-- Clean Sub-title / Count / Group Toggle strip -->
+        <!-- Clean Title Strip with Compact Side Filters Button -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingStart="20dp"
-            android:paddingEnd="16dp"
+            android:paddingStart="18dp"
+            android:paddingEnd="14dp"
             android:paddingTop="4dp"
-            android:paddingBottom="2dp">
+            android:paddingBottom="4dp">
 
             <TextView
                 android:layout_width="wrap_content"
@@ -189,41 +189,147 @@
                 android:ellipsize="end"
                 android:gravity="end"
                 android:maxLines="1"
-                android:text="v2.5"
+                android:text="v2.6"
                 android:textColor="@color/gm_text_muted"
                 android:textSize="12sp" />
 
+            <!-- Compact Side Filters Toggle (expands all category/age/view filters) -->
             <com.google.android.material.chip.Chip
-                android:id="@+id/chip_group_senders"
+                android:id="@+id/chip_toggle_filters"
                 style="@style/Widget.BulkSms.FilterChip"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+                android:layout_height="34dp"
                 android:layout_marginStart="8dp"
                 android:checkable="true"
-                android:text="By sender"
-                android:textSize="12sp" />
+                android:text="Filters"
+                android:textSize="12sp"
+                app:chipIcon="@drawable/ic_filter"
+                app:chipIconSize="16dp"
+                app:chipIconVisible="true"
+                app:ensureMinTouchTargetSize="false" />
         </LinearLayout>
 
-        <!-- Setup / Permission Banner (only visible when needed) -->
+        <!-- Collapsible Filters Panel (HIDDEN by default; opens on Filters tap) -->
         <com.google.android.material.card.MaterialCardView
-            android:id="@+id/card_setup"
+            android:id="@+id/panel_filters"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginStart="16dp"
-            android:layout_marginEnd="16dp"
-            android:layout_marginTop="8dp"
-            android:layout_marginBottom="4dp"
+            android:layout_marginStart="14dp"
+            android:layout_marginEnd="14dp"
+            android:layout_marginTop="2dp"
+            android:layout_marginBottom="6dp"
             app:cardBackgroundColor="@color/gm_surface_card"
-            app:cardCornerRadius="20dp"
-            app:cardElevation="0dp"
-            app:strokeWidth="0dp"
+            app:cardCornerRadius="18dp"
+            app:cardElevation="4dp"
+            app:strokeColor="@color/gm_outline"
+            app:strokeWidth="1dp"
             android:visibility="gone">
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:padding="16dp">
+                android:paddingTop="10dp"
+                android:paddingBottom="10dp">
+
+                <HorizontalScrollView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:clipToPadding="false"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:scrollbars="none">
+
+                    <com.google.android.material.chip.ChipGroup
+                        android:id="@+id/chip_group_category"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        app:chipSpacingHorizontal="6dp"
+                        app:selectionRequired="true"
+                        app:singleLine="true"
+                        app:singleSelection="true" />
+                </HorizontalScrollView>
+
+                <HorizontalScrollView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:clipToPadding="false"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:scrollbars="none">
+
+                    <com.google.android.material.chip.ChipGroup
+                        android:id="@+id/chip_group_age"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        app:chipSpacingHorizontal="6dp"
+                        app:selectionRequired="true"
+                        app:singleLine="true"
+                        app:singleSelection="true" />
+                </HorizontalScrollView>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp">
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/chip_group_senders"
+                        style="@style/Widget.BulkSms.FilterChip"
+                        android:layout_width="wrap_content"
+                        android:layout_height="32dp"
+                        android:checkable="true"
+                        android:checked="true"
+                        android:text="Threads view"
+                        android:textSize="12sp"
+                        app:ensureMinTouchTargetSize="false" />
+
+                    <View
+                        android:layout_width="0dp"
+                        android:layout_height="0dp"
+                        android:layout_weight="1" />
+
+                    <TextView
+                        android:id="@+id/btn_reset_filters"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:padding="6dp"
+                        android:text="Reset"
+                        android:textColor="@color/gm_primary"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- Setup / Permission Banner (only visible when needed) -->
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/card_setup"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="14dp"
+            android:layout_marginEnd="14dp"
+            android:layout_marginTop="4dp"
+            android:layout_marginBottom="4dp"
+            app:cardBackgroundColor="@color/gm_surface_card"
+            app:cardCornerRadius="20dp"
+            app:cardElevation="2dp"
+            app:strokeColor="@color/gm_outline"
+            app:strokeWidth="1dp"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="14dp">
 
                 <TextView
                     android:id="@+id/tv_setup_title"
@@ -246,24 +352,25 @@
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
+                    android:layout_marginTop="10dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btn_setup_primary"
                         android:layout_width="wrap_content"
-                        android:layout_height="40dp"
+                        android:layout_height="38dp"
+                        android:filterTouchesWhenObscured="true"
                         android:text="@string/btn_grant_perm"
                         android:textAllCaps="false"
                         android:textSize="13sp"
-                        app:cornerRadius="20dp" />
+                        app:cornerRadius="19dp" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btn_setup_settings"
                         style="@style/Widget.Material3.Button.TextButton"
                         android:layout_width="wrap_content"
-                        android:layout_height="40dp"
+                        android:layout_height="38dp"
                         android:layout_marginStart="6dp"
                         android:text="@string/btn_open_settings"
                         android:textAllCaps="false"
@@ -272,53 +379,7 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- Category Filter Pills -->
-        <HorizontalScrollView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:clipToPadding="false"
-            android:paddingStart="16dp"
-            android:paddingEnd="16dp"
-            android:paddingTop="6dp"
-            android:scrollbars="none">
-
-            <com.google.android.material.chip.ChipGroup
-                android:id="@+id/chip_group_category"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                app:chipSpacingHorizontal="8dp"
-                app:selectionRequired="true"
-                app:singleLine="true"
-                app:singleSelection="true" />
-        </HorizontalScrollView>
-
-        <!-- Age Filter Pills -->
-        <HorizontalScrollView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:clipToPadding="false"
-            android:paddingStart="16dp"
-            android:paddingEnd="16dp"
-            android:paddingBottom="6dp"
-            android:scrollbars="none">
-
-            <com.google.android.material.chip.ChipGroup
-                android:id="@+id/chip_group_age"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                app:chipSpacingHorizontal="6dp"
-                app:selectionRequired="true"
-                app:singleLine="true"
-                app:singleSelection="true" />
-        </HorizontalScrollView>
-
-        <!-- Subtle Hairline Divider -->
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:background="@color/gm_divider" />
-
-        <!-- Conversation List Area -->
+        <!-- Floating Conversation List -->
         <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
@@ -328,9 +389,10 @@
                 android:id="@+id/recycler_sms"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
+                android:clipChildren="false"
                 android:clipToPadding="false"
-                android:paddingTop="4dp"
-                android:paddingBottom="96dp" />
+                android:paddingTop="8dp"
+                android:paddingBottom="104dp" />
 
             <LinearLayout
                 android:id="@+id/layout_loading"
@@ -371,7 +433,7 @@
         </FrameLayout>
     </LinearLayout>
 
-    <!-- Google Messages Style Extended Pill FAB (Select All when empty, Delete when selected) -->
+    <!-- Extended Pill FAB: New Message (+) normally, Delete (N) when selected -->
     <com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
         android:id="@+id/fab_action"
         android:layout_width="wrap_content"
@@ -380,13 +442,13 @@
         android:layout_marginEnd="20dp"
         android:layout_marginBottom="20dp"
         android:filterTouchesWhenObscured="true"
-        android:text="Select all"
+        android:text="New"
         android:textAllCaps="false"
         android:textColor="@color/gm_on_primary_container"
         android:textSize="14sp"
         app:backgroundTint="@color/gm_primary_container"
         app:cornerRadius="18dp"
-        app:elevation="3dp"
-        app:icon="@drawable/ic_select_all"
+        app:elevation="5dp"
+        app:icon="@drawable/ic_add"
         app:iconTint="@color/gm_on_primary_container" />
 </FrameLayout>

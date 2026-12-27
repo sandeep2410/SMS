@@ -7,7 +7,8 @@ data class SmsItem(
     val address: String,
     val body: String,
     val dateMillis: Long,
-    val category: String
+    val category: String,
+    val type: Int = 1 // 1 = received (inbox), 2 = sent
 )
 
 data class SmsRow(
@@ -96,6 +97,22 @@ object SmsClassifier {
         "win rs"
     )
 
+    /**
+     * Normalizes sender IDs so "+91 98765-43210", "09876543210", and "9876543210"
+     * all group cleanly into one single conversation thread.
+     */
+    fun normalizeSenderKey(address: String): String {
+        val trimmed = address.trim()
+        if (trimmed.isEmpty()) return "unknown"
+        val stripped = trimmed.replace(Regex("[\\s\\-()]"), "")
+        val digitsOnly = stripped.removePrefix("+")
+        return if (digitsOnly.length >= 10 && digitsOnly.all { it.isDigit() }) {
+            digitsOnly.takeLast(10)
+        } else {
+            trimmed.lowercase(Locale.ROOT)
+        }
+    }
+
     fun categorize(address: String, body: String): String {
         val text = body.lowercase(Locale.ROOT)
         val cleanAddr = address.replace(Regex("[\\s\\-()]"), "")
@@ -138,7 +155,7 @@ object SmsClassifier {
     fun groupRowsBySender(items: List<SmsItem>): List<SmsRow> {
         val buckets = linkedMapOf<String, MutableList<SmsItem>>()
         for (item in items) {
-            val key = item.address.trim().lowercase(Locale.ROOT).ifEmpty { "unknown" }
+            val key = normalizeSenderKey(item.address)
             buckets.getOrPut(key) { mutableListOf() }.add(item)
         }
         return buckets.entries

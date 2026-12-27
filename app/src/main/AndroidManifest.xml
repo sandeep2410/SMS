@@ -66,6 +66,13 @@
             android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- Conversation Thread & SMS Compose -->
+        <activity
+            android:name=".ChatActivity"
+            android:exported="false"
+            android:label="SMS"
+            android:windowSoftInputMode="adjustResize" />
+
         <!-- Required by Android ROLE_SMS: stores incoming SMS so no messages are lost -->
         <receiver
             android:name=".SmsReceiver"

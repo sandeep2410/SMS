@@ -2,34 +2,33 @@
 
 An independent, privacy-first Android app for categorizing, grouping, swiping to delete, and bulk-deleting SMS messages—plus an offline **AES-256-GCM encrypted Walkie-Talkie** for nearby phones running the same app on Wi-Fi or mobile hotspot.
 
-## Direct APK Download (v2.5 — Latest, R8 Shrunk)
+## Direct APK Download (v2.6 — Latest, R8 Shrunk)
 
-- **Download APK directly:** [SMS-v2.5-release.apk](https://github.com/sandeep2410/SMS/raw/apk-download/SMS-v2.5-release.apk)
+- **Download APK directly:** [SMS-v2.6-release.apk](https://github.com/sandeep2410/SMS/raw/apk-download/SMS-v2.6-release.apk)
 - **GitHub Actions Build (latest CI artifact):** [Actions → Build & Test APK](https://github.com/sandeep2410/SMS/actions)
 - **Privacy Policy:** [PRIVACY_POLICY.md](./PRIVACY_POLICY.md) · **License:** [MIT](./LICENSE)
-- **App Name:** `SMS` · **Package ID:** `com.sandeep.bulksmsdeleter` · **Version:** `2.5` (`versionCode 7`) · **Android:** `8.0+` (API 26–34)
+- **App Name:** `SMS` · **Package ID:** `com.sandeep.bulksmsdeleter` · **Version:** `2.6` (`versionCode 8`) · **Android:** `8.0+` (API 26–34)
 
 ---
 
 ## Install Guide & Troubleshooting
 
-1. **Updating from v2.1–v2.4?** Just install `SMS-v2.5-release.apk` right over it (same signing key).
-2. **Updating from older v1.0 (`SMS`)?** Go to **Settings → Apps → SMS → Uninstall** first (earlier builds used a different debug keystore).
-3. **If Google Play Protect warns:**
-   - Tap **More details → Install anyway**.
-   - *(Note: No sideloaded APK requesting SMS permissions can programmatically bypass Play Protect warnings—only publishing on Google Play removes that warning.)*
-4. **Where to find the app after installing:**
-   - Look under **`S`** for **`SMS`** in your app drawer (new custom blue-to-violet smiling speech bubble with golden halo & heart icon).
-   - You can also confirm it in **Settings → Apps → See all apps → SMS → Open**.
-5. **If SMS permissions are greyed out (Android 13+ "Restricted setting"):**
-   - Inside **SMS**, tap **App Settings** → tap **⋮** (top right) → **Allow restricted settings**.
-   - Return to **SMS** and tap **Allow SMS Access**, then **Set as Default SMS App**.
-6. **Switch back to your regular SMS app anytime:**
-   - Tap the **Swap (`⇄`)** icon inside the search bar.
+1. **Updating from v2.1–v2.5?** Install `SMS-v2.6-release.apk` right over it (same signing key).
+2. **Updating from older v1.0 (`SMS`)?** Uninstall the old app first (different signing key).
+3. **If Google Play Protect warns:** Tap **More details → Install anyway**.
+4. **If SMS permissions are greyed out (Android 13+):** **App Settings → ⋮ → Allow restricted settings**, then allow SMS access & set default SMS app.
+5. **Switch back anytime:** Tap **Swap (`⇄`)** inside the search bar.
 
 ---
 
 ## All Updates & Fixes
+
+### v2.6 (Conversation Threads, Send SMS, Compact Filters & Live Floating Cards)
+- **One thread per number (`ChatActivity`):** All incoming & outgoing messages from/to the same number (including `+91`, `0`, or bare 10-digit formats) stay inside one single conversation thread.
+- **Send SMS & Reply:** Tap any conversation to read all chat bubbles and send replies (multipart supported), or tap the **`New` (`+`)** FAB to send an SMS to any number. Long-press any bubble to copy or delete it.
+- **Collapsed `Filters` side button:** Category pills (`All`, `Promo`, `OTP`, `Bank`, `Personal`, `Other`), age pills (`Any time`, `> 7d`, `> 30d`, `> 90d`, `> 1y`), and view toggle (`Threads view`) are hidden neatly inside a compact **`Filters`** chip on the side—tap to expand/collapse.
+- **Continuous zero-gravity floating cards:** Visible message cards gently float and sway continuously over the live Space Galaxy backdrop (`±5dp` bobbing, subtle tilt, wider spacing so stars shine between cards), and **shaking your phone** scrambles them across space before they spring back.
+- **Multi-select:** Tap a card's circular avatar (or long-press) to select & bulk delete.
 
 ### v2.5 (Custom Icon, Space Galaxy UI & Shake-to-Scramble)
 - **Custom app icon:** Applied the new blue-to-violet smiling bubble with golden halo & pink heart across all launcher densities (`mdpi`–`xxxhdpi`) plus adaptive foreground/gradient background XMLs.

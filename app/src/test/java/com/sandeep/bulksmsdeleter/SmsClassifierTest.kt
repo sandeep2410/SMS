@@ -91,4 +91,17 @@ class SmsClassifierTest {
         encrypted[encrypted.lastIndex] = (encrypted[encrypted.lastIndex].toInt() xor 0x01).toByte()
         assertEquals(null, AppSecurity.decryptPacket(encrypted, encrypted.size, key))
     }
+
+    @Test
+    fun normalizesPhoneNumbersIntoOneThread() {
+        val items = listOf(
+            SmsItem("1", "+91 98765-43210", "First", 100L, SmsClassifier.CAT_PERSONAL, type = 1),
+            SmsItem("2", "09876543210", "Second", 200L, SmsClassifier.CAT_PERSONAL, type = 2),
+            SmsItem("3", "9876543210", "Third", 300L, SmsClassifier.CAT_PERSONAL, type = 1)
+        )
+        val grouped = SmsClassifier.groupRowsBySender(items)
+        assertEquals(1, grouped.size)
+        assertEquals(3, grouped[0].count)
+        assertEquals("Third", grouped[0].representative.body)
+    }
 }

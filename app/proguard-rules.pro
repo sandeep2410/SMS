@@ -1,5 +1,6 @@
 # Keep Android manifest components & app models intact under R8 minification
 -keep public class com.sandeep.bulksmsdeleter.MainActivity { *; }
+-keep public class com.sandeep.bulksmsdeleter.ChatActivity { *; }
 -keep public class com.sandeep.bulksmsdeleter.WalkieTalkieActivity { *; }
 -keep public class com.sandeep.bulksmsdeleter.SpaceGalaxyView { *; }
 -keep public class com.sandeep.bulksmsdeleter.AppSecurity { *; }

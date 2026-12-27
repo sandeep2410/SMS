@@ -20,6 +20,7 @@ import kotlin.math.abs
 
 class SmsAdapter(
     private val isRowSelectedProvider: (SmsRow) -> Boolean,
+    private val onOpenThread: (SmsRow) -> Unit,
     private val onToggleRow: (SmsRow) -> Unit,
     private val onOpenDetail: (SmsRow) -> Unit
 ) : ListAdapter<SmsRow, SmsAdapter.ViewHolder>(DiffCallback) {
@@ -124,9 +125,10 @@ class SmsAdapter(
             }
         }
 
-        holder.rowLayout.setOnClickListener { onToggleRow(row) }
+        holder.avatarContainer.setOnClickListener { onToggleRow(row) }
+        holder.rowLayout.setOnClickListener { onOpenThread(row) }
         holder.rowLayout.setOnLongClickListener {
-            onOpenDetail(row)
+            onToggleRow(row)
             true
         }
     }
@@ -155,6 +157,7 @@ class SmsAdapter(
 
     class ViewHolder(view: View) : RecyclerView.ViewHolder(view) {
         val rowLayout: LinearLayout = view.findViewById(R.id.row_sms)
+        val avatarContainer: View = view.findViewById(R.id.avatar_container)
         val tvAvatar: TextView = view.findViewById(R.id.tv_avatar)
         val ivCheck: ImageView = view.findViewById(R.id.iv_check)
         val tvSender: TextView = view.findViewById(R.id.tv_sender)
