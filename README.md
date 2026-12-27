@@ -1,11 +1,11 @@
-# SMS (`BulkSmsDeleter`)
+# SMS
 
-A clean, Google Messages-style Android app to filter, preview, and bulk-delete SMS messages safely—without dropping incoming messages or OTPs while temporarily set as your default SMS app.
+An Android app similar to Google Messages that helps categorize, select all, and bulk-delete SMS messages safely—without dropping incoming messages or OTPs while temporarily set as your default SMS app.
 
 ## Direct APK Download (v2.3 — Latest)
 
-- **Download APK directly:** [SMS-v2.3-debug.apk](https://github.com/sandeep2410/BulkSmsDeleter/raw/apk-download/SMS-v2.3-debug.apk)
-- **GitHub Actions Build (latest CI artifact):** [Actions → Build & Test APK](https://github.com/sandeep2410/BulkSmsDeleter/actions)
+- **Download APK directly:** [SMS-v2.3-debug.apk](https://github.com/sandeep2410/SMS/raw/apk-download/SMS-v2.3-debug.apk)
+- **GitHub Actions Build (latest CI artifact):** [Actions → Build & Test APK](https://github.com/sandeep2410/SMS/actions)
 - **App Name:** `SMS` · **Package ID:** `com.sandeep.bulksmsdeleter` · **Version:** `2.3` (`versionCode 5`) · **Android:** `8.0+` (API 26–34)
 
 ---
@@ -30,10 +30,15 @@ A clean, Google Messages-style Android app to filter, preview, and bulk-delete S
 
 ## All Updates & Fixes
 
+### Repo Renamed to `SMS`
+- **Renamed GitHub repository** from `sandeep2410/BulkSmsDeleter` to [`sandeep2410/SMS`](https://github.com/sandeep2410/SMS).
+- **Updated repository description** to describe the Google Messages-style experience for categorizing, selecting all, and bulk-deleting SMS messages safely.
+- **Updated README links** (direct APK download and GitHub Actions CI) to the new repository URL.
+
 ### v2.3 (App Renamed to `SMS`)
 - **Renamed app back to `SMS`** across launcher label, Settings app list, notification channel, dialogs, and in-app help.
 - **Updated default subtitle & version tag to `v2.3`**, and replaced deprecated `chipCornerRadius` setter with `shapeAppearanceModel` for a warning-free Kotlin build.
-- **Updated direct APK download link** to [`SMS-v2.3-debug.apk`](https://github.com/sandeep2410/BulkSmsDeleter/raw/apk-download/SMS-v2.3-debug.apk).
+- **Updated direct APK download link** to [`SMS-v2.3-debug.apk`](https://github.com/sandeep2410/SMS/raw/apk-download/SMS-v2.3-debug.apk).
 
 ### v2.2 (Google Messages UI Redesign)
 - **Google Messages Material You palette**: Light (`#FFFFFF`, `#E9EEF6` pill, `#0B57D0` Google Blue) and Dark (`#131314`, `#282A2C` pill, `#A8C7FA` accent).
