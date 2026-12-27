@@ -77,9 +77,21 @@
             android:label="SMS"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- Grouped Settings Screen -->
+        <activity
+            android:name=".SettingsActivity"
+            android:exported="false"
+            android:label="Settings"
+            android:windowSoftInputMode="adjustResize" />
+
         <!-- One-tap Copy OTP notification action -->
         <receiver
             android:name=".OtpCopyReceiver"
+            android:exported="false" />
+
+        <!-- One-tap Mark as read notification action -->
+        <receiver
+            android:name=".MarkReadReceiver"
             android:exported="false" />
 
         <!-- Required by Android ROLE_SMS: stores incoming SMS so no messages are lost -->

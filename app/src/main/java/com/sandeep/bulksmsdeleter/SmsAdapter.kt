@@ -66,7 +66,7 @@ class SmsAdapter(
             else -> "$pinPrefix$baseTitle"
         }
         holder.tvSender.setTextColor(Color.parseColor(if (isLight) "#142026" else "#F5F8FF"))
-        holder.tvSender.setTypeface(null, Typeface.BOLD)
+        holder.tvSender.typeface = AppPrefs.resolveTypeface(ctx, Typeface.BOLD)
 
         holder.tvBody.text = item.body.replace("\n", " ").trim().ifEmpty { "(Empty message)" }
         holder.tvBody.setTextColor(
@@ -79,7 +79,7 @@ class SmsAdapter(
                 }
             )
         )
-        holder.tvBody.setTypeface(null, if (hasUnread) Typeface.BOLD else Typeface.NORMAL)
+        holder.tvBody.typeface = AppPrefs.resolveTypeface(ctx, if (hasUnread) Typeface.BOLD else Typeface.NORMAL)
 
         val accentHex = when (themeMode) {
             AppPrefs.THEME_AURORA -> "#34D399"

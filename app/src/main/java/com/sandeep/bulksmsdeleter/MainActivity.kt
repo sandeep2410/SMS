@@ -22,8 +22,10 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.CalendarContract
 import android.provider.Settings
 import android.provider.Telephony
+import android.view.inputmethod.InputMethodManager
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
@@ -89,7 +91,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
     private val floatRunnable = object : Runnable {
         override fun run() {
-            if (AppPrefs.isCosmicTheme(themeMode) && !isScrambling && !isSwiping && !isBusy) {
+            if (AppPrefs.isCosmicTheme(themeMode) && AppPrefs.isFloatingCardsEnabled(this@MainActivity) &&
+                !isScrambling && !isSwiping && !isBusy) {
                 val t = SystemClock.uptimeMillis() / 1000f
                 val density = resources.displayMetrics.density
                 for (i in 0 until recyclerSms.childCount) {
@@ -114,6 +117,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private lateinit var btnWalkie: ImageButton
     private lateinit var btnRefresh: ImageButton
     private lateinit var btnSwitchDefault: ImageButton
+    private lateinit var btnAi: ImageButton
     private lateinit var btnHelp: ImageButton
     private lateinit var btnSelClose: ImageButton
     private lateinit var tvSelCount: TextView
@@ -137,10 +141,15 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     private lateinit var chipGroupCategory: ChipGroup
     private lateinit var chipGroupAge: ChipGroup
+    private lateinit var recyclerPinned: RecyclerView
+    private lateinit var pinnedAdapter: PinnedAvatarAdapter
     private lateinit var recyclerSms: RecyclerView
     private lateinit var layoutLoading: LinearLayout
     private lateinit var tvLoading: TextView
     private lateinit var tvEmpty: TextView
+    private lateinit var fabPair: LinearLayout
+    private lateinit var btnFabSearch: MaterialButton
+    private lateinit var fabPairDivider: View
     private lateinit var fabAction: ExtendedFloatingActionButton
 
     private lateinit var adapter: SmsAdapter
@@ -151,6 +160,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private val selectedIds = linkedSetOf<String>()
 
     private var activeCategory = SmsClassifier.CAT_ALL
+    private var activeGranularFilter: String? = null // "LINKS", "FILES", "STARRED"
+    private var activeFolderId: Long? = null
     private var activeMinAgeDays = 0
     private var groupBySender = true // Default to conversation threads (one card per number)
     private var themeMode = AppPrefs.THEME_GALAXY
@@ -159,6 +170,11 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private var appUnlockedThisSession = false
     private var hadLoadedOnce = false
     private var pendingBackupPassphrase: String? = null
+
+    private val lockedChatsLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            if (result.resultCode == RESULT_OK) showLockedChatsDialog()
+        }
 
     private val backupExportLauncher =
         registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
@@ -319,7 +335,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         lastAccelMag = mag
 
         val now = System.currentTimeMillis()
-        if (delta > SHAKE_DELTA_THRESHOLD && now - lastShakeMs > SHAKE_COOLDOWN_MS) {
+        if (AppPrefs.isShakeScrambleEnabled(this) &&
+            delta > SHAKE_DELTA_THRESHOLD && now - lastShakeMs > SHAKE_COOLDOWN_MS) {
             lastShakeMs = now
             scrambleFloatingCards()
         }
@@ -384,6 +401,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         btnWalkie = findViewById(R.id.btn_walkie)
         btnRefresh = findViewById(R.id.btn_refresh)
         btnSwitchDefault = findViewById(R.id.btn_switch_default)
+        btnAi = findViewById(R.id.btn_ai)
         btnHelp = findViewById(R.id.btn_help)
         btnSelClose = findViewById(R.id.btn_sel_close)
         tvSelCount = findViewById(R.id.tv_sel_count)
@@ -407,10 +425,14 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
         chipGroupCategory = findViewById(R.id.chip_group_category)
         chipGroupAge = findViewById(R.id.chip_group_age)
+        recyclerPinned = findViewById(R.id.recycler_pinned)
         recyclerSms = findViewById(R.id.recycler_sms)
         layoutLoading = findViewById(R.id.layout_loading)
         tvLoading = findViewById(R.id.tv_loading)
         tvEmpty = findViewById(R.id.tv_empty)
+        fabPair = findViewById(R.id.fab_pair)
+        btnFabSearch = findViewById(R.id.btn_fab_search)
+        fabPairDivider = findViewById(R.id.fab_pair_divider)
         fabAction = findViewById(R.id.fab_action)
     }
 
@@ -422,7 +444,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             val sysBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             topContainer.updatePadding(top = sysBars.top)
             recyclerSms.updatePadding(bottom = baseListBottom + sysBars.bottom)
-            fabAction.updateLayoutParams<FrameLayout.LayoutParams> {
+            fabPair.updateLayoutParams<FrameLayout.LayoutParams> {
                 bottomMargin = baseFabMargin + sysBars.bottom
             }
             insets
@@ -437,7 +459,15 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             if (hasSmsPermissions()) loadSmsMessages() else requestSmsPermissions()
         }
         btnSwitchDefault.setOnClickListener { openDefaultAppsSettings() }
-        btnHelp.setOnClickListener { showHelpDialog() }
+        btnAi.setOnClickListener { showSmartAssistantDialog() }
+        btnHelp.setOnClickListener { startActivity(Intent(this, SettingsActivity::class.java)) }
+        btnFabSearch.setOnClickListener {
+            headerSelection.visibility = View.GONE
+            headerSearch.visibility = View.VISIBLE
+            etSearch.requestFocus()
+            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+            imm?.showSoftInput(etSearch, InputMethodManager.SHOW_IMPLICIT)
+        }
 
         btnSelClose.setOnClickListener {
             selectedIds.clear()
@@ -458,9 +488,12 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             applyFilters()
         }
         chipQuickClean.setOnClickListener { showQuickCleanDialog() }
+        findViewById<Chip>(R.id.chip_folders).setOnClickListener { showFoldersManagerDialog() }
         chipTheme.setOnClickListener { showThemePicker() }
         btnResetFilters.setOnClickListener {
             activeCategory = SmsClassifier.CAT_ALL
+            activeGranularFilter = null
+            activeFolderId = null
             activeMinAgeDays = 0
             groupBySender = true
             chipGroupSenders.isChecked = true
@@ -473,6 +506,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private fun updateFilterBadge() {
         var active = 0
         if (activeCategory != SmsClassifier.CAT_ALL) active++
+        if (activeGranularFilter != null) active++
+        if (activeFolderId != null) active++
         if (activeMinAgeDays > 0) active++
         if (!groupBySender) active++
         chipToggleFilters.text = if (active > 0) "Filters • $active" else "Filters"
@@ -518,6 +553,22 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         adapter.themeMode = themeMode
         recyclerSms.layoutManager = LinearLayoutManager(this)
         recyclerSms.adapter = adapter
+
+        pinnedAdapter = PinnedAvatarAdapter(
+            onClick = { row ->
+                startActivity(Intent(this, ChatActivity::class.java).apply {
+                    putExtra(ChatActivity.EXTRA_ADDRESS, row.representative.address)
+                })
+            },
+            onLongClick = { row ->
+                AppPrefs.togglePinned(this, row.senderKey)
+                Toast.makeText(this, "Unpinned ${row.representative.displayName}", Toast.LENGTH_SHORT).show()
+                applyFilters()
+            }
+        )
+        pinnedAdapter.themeMode = themeMode
+        recyclerPinned.layoutManager = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
+        recyclerPinned.adapter = pinnedAdapter
     }
 
     private fun attachSwipeToDelete() {
@@ -530,6 +581,14 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
 
         val callback = object : ItemTouchHelper.SimpleCallback(0, ItemTouchHelper.LEFT or ItemTouchHelper.RIGHT) {
+            override fun getSwipeDirs(rv: RecyclerView, vh: RecyclerView.ViewHolder): Int {
+                return if (AppPrefs.isSwipeDeleteEnabled(this@MainActivity)) {
+                    super.getSwipeDirs(rv, vh)
+                } else {
+                    0
+                }
+            }
+
             override fun onMove(rv: RecyclerView, vh: RecyclerView.ViewHolder, target: RecyclerView.ViewHolder): Boolean = false
 
             override fun onSelectedChanged(viewHolder: RecyclerView.ViewHolder?, actionState: Int) {
@@ -625,11 +684,33 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             val count = if (cat == SmsClassifier.CAT_ALL) allSms.size else allSms.count { it.category == cat }
             val nice = cat.lowercase(Locale.ROOT).replaceFirstChar { it.uppercase() }
             val text = if (allSms.isEmpty()) nice else "$nice $count"
-            val chip = makePillChip(text, cat == activeCategory) {
+            val chip = makePillChip(text, cat == activeCategory && activeGranularFilter == null && activeFolderId == null) {
                 activeCategory = cat
+                activeGranularFilter = null
+                activeFolderId = null
                 applyFilters()
             }
             chipGroupCategory.addView(chip)
+        }
+        if (FeatureFlags.DATE_AND_GRANULAR_SEARCH) {
+            listOf("LINKS" to "Links", "FILES" to "Files/PDFs", "STARRED" to "★ Starred").forEach { (key, label) ->
+                chipGroupCategory.addView(makePillChip(label, activeGranularFilter == key) {
+                    activeCategory = SmsClassifier.CAT_ALL
+                    activeFolderId = null
+                    activeGranularFilter = key
+                    applyFilters()
+                })
+            }
+        }
+        if (FeatureFlags.CUSTOM_FOLDERS) {
+            FoldersDb.get(this).getAllFolders().forEach { folder ->
+                chipGroupCategory.addView(makePillChip("📁 ${folder.name}", activeFolderId == folder.id) {
+                    activeCategory = SmsClassifier.CAT_ALL
+                    activeGranularFilter = null
+                    activeFolderId = folder.id
+                    applyFilters()
+                })
+            }
         }
     }
 
@@ -745,18 +826,18 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         when {
             permOk && roleOk -> {
                 cardSetup.visibility = View.GONE
-                tvSubtitleMeta.text = if (allSms.isEmpty()) "v2.9 · Swipe sky" else "${displayedRows.size} ${if (groupBySender) "threads" else "msgs"} · v2.9"
+                tvSubtitleMeta.text = if (allSms.isEmpty()) "v3.2 · Swipe sky" else "${displayedRows.size} ${if (groupBySender) "threads" else "msgs"} · v3.2"
             }
             !permOk -> {
                 cardSetup.visibility = View.VISIBLE
-                tvSubtitleMeta.text = "v2.9 · Step 1/2"
+                tvSubtitleMeta.text = "v3.2 · Step 1/2"
                 tvSetupTitle.text = getString(R.string.setup_title)
                 tvSetupDesc.text = "$permLine\n$roleLine\n\nOn Android 13+, if greyed out: App Settings → ⋮ → Allow restricted settings."
                 btnSetupPrimary.text = getString(R.string.btn_grant_perm)
             }
             else -> {
                 cardSetup.visibility = View.VISIBLE
-                tvSubtitleMeta.text = "v2.9 · Step 2/2"
+                tvSubtitleMeta.text = "v3.2 · Step 2/2"
                 tvSetupTitle.text = "Set as default to delete"
                 tvSetupDesc.text = "$permLine\n$roleLine\n\nAndroid requires default SMS status to delete messages."
                 btnSetupPrimary.text = getString(R.string.btn_set_default)
@@ -801,7 +882,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             "Switch Default SMS App"
         )
         MaterialAlertDialogBuilder(this)
-            .setTitle("Security & Tools · v2.9")
+            .setTitle("Security & Tools · v3.2")
             .setItems(items) { _, which ->
                 when (which) {
                     0 -> {
@@ -988,6 +1069,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val primaryText = Color.parseColor(if (isLight) "#142026" else "#F5F8FF")
         val secondaryText = Color.parseColor(if (isLight) "#52656D" else "#A2B0C7")
         tvTitleMain.setTextColor(primaryText)
+        if (FeatureFlags.WALLPAPERS_AND_FONTS) {
+            AppPrefs.applyGlobalFont(tvTitleMain, this, android.graphics.Typeface.BOLD)
+        }
         tvSubtitleMeta.setTextColor(secondaryText)
         etSearch.setTextColor(primaryText)
         etSearch.setHintTextColor(secondaryText)
@@ -1000,13 +1084,30 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
         panelFilters.setCardBackgroundColor(pillBg)
         panelFilters.strokeColor = pillStroke
+        pinnedAdapter.themeMode = themeMode
+        pinnedAdapter.notifyDataSetChanged()
+        btnAi.imageTintList = ColorStateList.valueOf(themeAccentColor())
+        btnAi.visibility = if (AppPrefs.isSmartInsightsEnabled(this)) View.VISIBLE else View.GONE
+
+        fabPair.background = GradientDrawable().apply {
+            cornerRadius = 28f * density
+            setColor(pillBg)
+            setStroke((1f * density).toInt().coerceAtLeast(1), pillStroke)
+        }
+        btnFabSearch.setTextColor(primaryText)
+        btnFabSearch.iconTint = ColorStateList.valueOf(primaryText)
+        fabPairDivider.setBackgroundColor(Color.parseColor(if (isLight) "#22000000" else "#33FFFFFF"))
 
         if (isCosmic) {
             galaxyView.visibility = View.VISIBLE
             galaxyView.setTheme(themeMode, animate = animate)
             galaxyView.resumeAnimation()
             floatHandler.removeCallbacks(floatRunnable)
-            floatHandler.post(floatRunnable)
+            if (AppPrefs.isFloatingCardsEnabled(this)) {
+                floatHandler.post(floatRunnable)
+            } else {
+                resetCardTransforms()
+            }
             accelerometer?.let {
                 sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_UI)
             }
@@ -1015,21 +1116,73 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             galaxyView.visibility = View.GONE
             sensorManager?.unregisterListener(this)
             floatHandler.removeCallbacks(floatRunnable)
-            for (i in 0 until recyclerSms.childCount) {
-                val child = recyclerSms.getChildAt(i) ?: continue
-                child.animate().cancel()
-                child.translationX = 0f
-                child.translationY = 0f
-                child.rotation = 0f
-            }
+            resetCardTransforms()
         }
         adapter.notifyDataSetChanged()
+    }
+
+    private fun resetCardTransforms() {
+        for (i in 0 until recyclerSms.childCount) {
+            val child = recyclerSms.getChildAt(i) ?: continue
+            child.animate().cancel()
+            child.translationX = 0f
+            child.translationY = 0f
+            child.rotation = 0f
+        }
     }
 
     private fun copyOtp(otp: String) {
         val cb = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
         cb.setPrimaryClip(ClipData.newPlainText("OTP", otp))
         Toast.makeText(this, "Copied OTP: $otp", Toast.LENGTH_SHORT).show()
+    }
+
+    /** #7 On-device local Smart Context Assistant (codes, flights, bills, dates/plans). */
+    private fun showSmartAssistantDialog() {
+        if (!hasSmsPermissions()) {
+            requestSmsPermissions()
+            return
+        }
+        val insights = SmartContextExtractor.index(allSms)
+        if (insights.isEmpty()) {
+            MaterialAlertDialogBuilder(this)
+                .setTitle("✨ Smart Assistant (Local)")
+                .setMessage("No codes, trips, bills, or plans detected yet.\nAll scanning happens strictly on your phone.")
+                .setPositiveButton("OK", null)
+                .show()
+            return
+        }
+        val labels = insights.map { ins ->
+            "[${ins.kind.badge}] ${ins.title}\n${ins.detail}"
+        }.toTypedArray()
+        MaterialAlertDialogBuilder(this)
+            .setTitle("✨ Smart Insights · ${insights.size} found")
+            .setItems(labels) { _, which ->
+                val ins = insights[which]
+                when (ins.kind) {
+                    InsightKind.OTP, InsightKind.FLIGHT, InsightKind.BILL -> {
+                        val cb = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        cb?.setPrimaryClip(ClipData.newPlainText(ins.kind.badge, ins.actionValue))
+                        Toast.makeText(this, "Copied: ${ins.actionValue}", Toast.LENGTH_SHORT).show()
+                    }
+                    InsightKind.PLAN -> {
+                        val cal = Intent(Intent.ACTION_INSERT).apply {
+                            data = CalendarContract.Events.CONTENT_URI
+                            putExtra(CalendarContract.Events.TITLE, ins.title)
+                            putExtra(CalendarContract.Events.DESCRIPTION, ins.actionValue)
+                        }
+                        try {
+                            startActivity(cal)
+                        } catch (_: ActivityNotFoundException) {
+                            startActivity(Intent(this, ChatActivity::class.java).apply {
+                                putExtra(ChatActivity.EXTRA_ADDRESS, ins.senderAddress)
+                            })
+                        }
+                    }
+                }
+            }
+            .setNegativeButton("Close", null)
+            .show()
     }
 
     private fun showQuickCleanDialog() {
@@ -1175,7 +1328,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
-                val currentName = "SMS-v2.9-release.apk"
+                val currentName = "SMS-v3.2-release.apk"
                 when {
                     err != null -> {
                         MaterialAlertDialogBuilder(this)
@@ -1190,7 +1343,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     latestApkName != null && latestApkName != currentName -> {
                         MaterialAlertDialogBuilder(this)
                             .setTitle("Update Available")
-                            .setMessage("Found $latestApkName (you have v2.9). Download now?")
+                            .setMessage("Found $latestApkName (you have v3.2). Download now?")
                             .setPositiveButton("Download") { _, _ ->
                                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(latestUrl)))
                             }
@@ -1198,7 +1351,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                             .show()
                     }
                     else -> {
-                        Toast.makeText(this, "You are on the latest version (v2.9)", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, "You are on the latest version (v3.2)", Toast.LENGTH_SHORT).show()
                     }
                 }
             }
@@ -1268,12 +1421,159 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
     }
 
+    private fun showFoldersManagerDialog() {
+        val db = FoldersDb.get(this)
+        val folders = db.getAllFolders()
+        val lockedCount = AppPrefs.getLockedKeys(this).size
+        val items = mutableListOf(
+            "+ Create new folder",
+            "🔒 Locked Chats ($lockedCount)"
+        )
+        items.addAll(folders.map { "📁 ${it.name}" + if (it.ruleKeywords.isNotBlank()) " · rule" else "" })
+
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Folders & Locked Chats")
+            .setItems(items.toTypedArray()) { _, which ->
+                when (which) {
+                    0 -> showCreateFolderDialog()
+                    1 -> openLockedChatsWithAuth()
+                    else -> {
+                        val f = folders[which - 2]
+                        MaterialAlertDialogBuilder(this)
+                            .setTitle("Folder: ${f.name}")
+                            .setItems(arrayOf("Open folder", "Rename / edit rule", "Move up", "Move down", "Delete folder")) { _, act ->
+                                when (act) {
+                                    0 -> {
+                                        activeFolderId = f.id
+                                        activeCategory = SmsClassifier.CAT_ALL
+                                        activeGranularFilter = null
+                                        setupCategoryChips()
+                                        applyFilters()
+                                    }
+                                    1 -> showEditFolderDialog(f)
+                                    2 -> { db.moveFolder(f.id, -1); setupCategoryChips() }
+                                    3 -> { db.moveFolder(f.id, 1); setupCategoryChips() }
+                                    4 -> {
+                                        if (activeFolderId == f.id) activeFolderId = null
+                                        db.deleteFolder(f.id)
+                                        setupCategoryChips()
+                                        applyFilters()
+                                    }
+                                }
+                            }
+                            .setNegativeButton("Close", null)
+                            .show()
+                    }
+                }
+            }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+    private fun showCreateFolderDialog() {
+        val pad = (18 * resources.displayMetrics.density).toInt()
+        val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad / 2, pad, 0) }
+        val etName = EditText(this).apply { hint = "Folder name (e.g. Bills, Travel)" }
+        val etRule = EditText(this).apply { hint = "Auto-match words (comma separated, optional)" }
+        wrap.addView(etName); wrap.addView(etRule)
+        MaterialAlertDialogBuilder(this)
+            .setTitle("New Folder")
+            .setView(wrap)
+            .setPositiveButton("Create") { _, _ ->
+                val name = etName.text?.toString()?.trim().orEmpty()
+                if (name.isNotEmpty()) {
+                    FoldersDb.get(this).createFolder(name, themeAccentHex(), etRule.text?.toString().orEmpty())
+                    setupCategoryChips()
+                    Toast.makeText(this, "Created folder \"$name\"", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun showEditFolderDialog(folder: SmsFolder) {
+        val pad = (18 * resources.displayMetrics.density).toInt()
+        val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad / 2, pad, 0) }
+        val etName = EditText(this).apply { setText(folder.name); hint = "Folder name" }
+        val etRule = EditText(this).apply { setText(folder.ruleKeywords); hint = "Auto-match words (comma separated)" }
+        wrap.addView(etName); wrap.addView(etRule)
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Edit Folder")
+            .setView(wrap)
+            .setPositiveButton("Save") { _, _ ->
+                FoldersDb.get(this).renameFolder(folder.id, etName.text?.toString().orEmpty(), folder.colorHex, etRule.text?.toString().orEmpty())
+                setupCategoryChips()
+                applyFilters()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun themeAccentHex(): String = when (themeMode) {
+        AppPrefs.THEME_AURORA -> "#34D399"
+        AppPrefs.THEME_CRIMSON -> "#FB7185"
+        AppPrefs.THEME_OCEAN -> "#22D3EE"
+        AppPrefs.THEME_GOLD -> "#FBBF24"
+        AppPrefs.THEME_NEBULA -> "#A78BFA"
+        else -> "#7DD3FC"
+    }
+
+    private fun openLockedChatsWithAuth() {
+        val intent = AppSecurity.createUnlockIntent(this, "Locked Chats", "Verify fingerprint, face, or PIN")
+        if (intent != null) lockedChatsLauncher.launch(intent) else showLockedChatsDialog()
+    }
+
+    private fun showLockedChatsDialog() {
+        val lockedKeys = AppPrefs.getLockedKeys(this)
+        if (lockedKeys.isEmpty()) {
+            Toast.makeText(this, "No locked chats yet. Open any chat → Options → Move to Locked Chats.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val arr = lockedKeys.sorted().toTypedArray()
+        val labels = arr.map { key ->
+            allSms.firstOrNull { SmsClassifier.normalizeSenderKey(it.address) == key }?.displayName ?: key
+        }.toTypedArray()
+        MaterialAlertDialogBuilder(this)
+            .setTitle("🔒 Locked Chats (${arr.size})")
+            .setItems(labels) { _, which ->
+                val addr = allSms.firstOrNull { SmsClassifier.normalizeSenderKey(it.address) == arr[which] }?.address ?: arr[which]
+                startActivity(Intent(this, ChatActivity::class.java).apply { putExtra(ChatActivity.EXTRA_ADDRESS, addr) })
+            }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
     private fun applyFilters() {
         val query = etSearch.text?.toString().orEmpty()
         val now = System.currentTimeMillis()
         val pinnedKeys = AppPrefs.getPinnedKeys(this)
-        val filtered = allSms.filter { item ->
-            SmsClassifier.matchesFilters(item, activeCategory, query, activeMinAgeDays, now)
+        val lockedKeys = if (FeatureFlags.LOCKED_CHATS_AND_PRIVACY) AppPrefs.getLockedKeys(this) else emptySet()
+        val starredIds = if (activeGranularFilter == "STARRED") AppPrefs.getStarredIds(this) else emptySet()
+        val visibleSms = allSms.filter { !lockedKeys.contains(SmsClassifier.normalizeSenderKey(it.address)) }
+
+        // Update horizontal pinned avatars row (#1)
+        val pinnedRows = if (pinnedKeys.isNotEmpty() && visibleSms.isNotEmpty()) {
+            SmsClassifier.groupRowsBySender(visibleSms, pinnedKeys).filter { it.isPinned }
+        } else {
+            emptyList()
+        }
+        pinnedAdapter.submit(pinnedRows)
+        recyclerPinned.visibility = if (pinnedRows.isNotEmpty() && selectedIds.isEmpty()) View.VISIBLE else View.GONE
+
+        val activeFolder = activeFolderId?.let { fid -> FoldersDb.get(this).getAllFolders().firstOrNull { it.id == fid } }
+        val folderKeys = activeFolder?.let { FoldersDb.get(this).getSenderKeysInFolder(it.id) } ?: emptySet()
+
+        val filtered = visibleSms.filter { item ->
+            val baseOk = SmsClassifier.matchesFilters(item, activeCategory, query, activeMinAgeDays, now)
+            if (!baseOk) return@filter false
+            val granularOk = when (activeGranularFilter) {
+                "LINKS" -> LinkSafety.URL_REGEX.containsMatchIn(item.body)
+                "FILES" -> Regex("(?i)\\.(pdf|docx?|xlsx?|pptx?|zip)|\\b(invoice|statement|receipt|attachment|document|e-bill)\\b").containsMatchIn(item.body)
+                "STARRED" -> starredIds.contains(item.id)
+                else -> true
+            }
+            if (!granularOk) return@filter false
+            if (activeFolder != null) FoldersDb.get(this).itemMatchesFolder(item, activeFolder, folderKeys) else true
         }
         displayedRows = if (groupBySender) {
             SmsClassifier.groupRowsBySender(filtered, pinnedKeys)
@@ -1347,14 +1647,18 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val rowCount = displayedRows.size
 
         if (hasSmsPermissions() && isDefaultSmsApp() && !isBusy) {
-            tvSubtitleMeta.text = if (groupBySender) "$rowCount threads · v2.9" else "$rowCount msgs · v2.9"
+            tvSubtitleMeta.text = if (groupBySender) "$rowCount threads · v3.2" else "$rowCount msgs · v3.2"
         }
 
         if (selCount > 0) {
             headerSearch.visibility = View.GONE
             headerSelection.visibility = View.VISIBLE
             tvSelCount.text = "$selCount selected"
+            recyclerPinned.visibility = View.GONE
+            btnFabSearch.visibility = View.GONE
+            fabPairDivider.visibility = View.GONE
             if (!isBusy) {
+                fabPair.visibility = View.VISIBLE
                 fabAction.show()
                 fabAction.text = "Delete ($selCount)"
                 fabAction.setIconResource(R.drawable.ic_delete)
@@ -1365,9 +1669,13 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         } else {
             headerSelection.visibility = View.GONE
             headerSearch.visibility = View.VISIBLE
+            btnFabSearch.visibility = View.VISIBLE
+            fabPairDivider.visibility = View.VISIBLE
+            if (pinnedAdapter.itemCount > 0) recyclerPinned.visibility = View.VISIBLE
             if (!isBusy) {
+                fabPair.visibility = View.VISIBLE
                 fabAction.show()
-                fabAction.text = "New"
+                fabAction.text = "Start chat"
                 fabAction.setIconResource(R.drawable.ic_add)
                 fabAction.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.gm_primary_container))
                 fabAction.setTextColor(ContextCompat.getColor(this, R.color.gm_on_primary_container))
@@ -1434,6 +1742,6 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         private const val SHAKE_DELTA_THRESHOLD = 9.5f
         private const val SHAKE_COOLDOWN_MS = 650L
         private const val LATEST_APK_FALLBACK_URL =
-            "https://github.com/sandeep2410/SMS/raw/apk-download/SMS-v2.9-release.apk"
+            "https://github.com/sandeep2410/SMS/raw/apk-download/SMS-v3.2-release.apk"
     }
 }

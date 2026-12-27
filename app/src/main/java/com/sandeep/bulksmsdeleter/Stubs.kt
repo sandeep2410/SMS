@@ -46,7 +46,7 @@ class SmsReceiver : BroadcastReceiver() {
         for ((sender, bodyBuilder) in grouped) {
             val body = bodyBuilder.toString()
             val timestamp = timestamps[sender] ?: System.currentTimeMillis()
-            try {
+            val insertedUri = try {
                 val values = ContentValues().apply {
                     put(Telephony.Sms.ADDRESS, sender)
                     put(Telephony.Sms.BODY, body)
@@ -57,8 +57,9 @@ class SmsReceiver : BroadcastReceiver() {
                 context.contentResolver.insert(Telephony.Sms.Inbox.CONTENT_URI, values)
             } catch (_: Exception) {
                 // Keep receiver safe even if provider rejects insert
+                null
             }
-            showIncomingNotification(context, sender, body, timestamp)
+            showIncomingNotification(context, sender, body, timestamp, insertedUri?.toString())
         }
     }
 
@@ -78,19 +79,45 @@ class SmsReceiver : BroadcastReceiver() {
         }
     }
 
-    private fun showIncomingNotification(context: Context, sender: String, body: String, timestamp: Long) {
+    private fun showIncomingNotification(
+        context: Context,
+        sender: String,
+        body: String,
+        timestamp: Long,
+        msgUriStr: String?
+    ) {
+        if (!AppPrefs.isNotificationsEnabled(context)) return
         if (AppPrefs.isBlocked(context, sender)) return
+        // #6 Mute Work thread notifications outside configured Work Hours
+        if (FeatureFlags.WORK_PROFILE_SCHEDULE &&
+            AppPrefs.isWorkScheduleEnabled(context) &&
+            FoldersDb.get(context).isWorkSender(sender, body) &&
+            !AppPrefs.isWithinWorkHours(context)
+        ) {
+            return
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
             return
         }
         try {
+            val senderKey = SmsClassifier.normalizeSenderKey(sender)
+            val notifId = (timestamp % 100000).toInt().coerceAtLeast(1)
+            val isLockedOrHidden = AppPrefs.isLocked(context, senderKey) || AppPrefs.isHidePreviewForSender(context, senderKey)
+            val displaySender = when {
+                isLockedOrHidden -> "SMS"
+                AppPrefs.isShowContactsEnabled(context) -> SmsRepository.resolveContactName(context, sender)
+                else -> sender
+            }
+            val showPreview = AppPrefs.isNotifPreviewEnabled(context) && !isLockedOrHidden
+            val contentText = if (showPreview) body else "New message"
+
             val openIntent = Intent(context, ChatActivity::class.java).apply {
                 putExtra(ChatActivity.EXTRA_ADDRESS, sender)
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             }
-            val reqCode = (timestamp % Int.MAX_VALUE).toInt()
+            val reqCode = (timestamp % 1_000_000L).toInt().coerceAtLeast(1)
             val pending = PendingIntent.getActivity(
                 context,
                 reqCode,
@@ -99,14 +126,34 @@ class SmsReceiver : BroadcastReceiver() {
             )
             val builder = NotificationCompat.Builder(context, SMS_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_sms_notif)
-                .setContentTitle(sender)
-                .setContentText(body)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                .setContentTitle(displaySender)
+                .setContentText(contentText)
                 .setAutoCancel(true)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setContentIntent(pending)
 
-            val otp = SmsClassifier.extractOtp(body)
+            if (showPreview) {
+                builder.setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            }
+
+            if (AppPrefs.isNotifMarkReadEnabled(context)) {
+                val markReadIntent = Intent(context, MarkReadReceiver::class.java).apply {
+                    putExtra(MarkReadReceiver.EXTRA_NOTIF_ID, notifId)
+                    putExtra(MarkReadReceiver.EXTRA_SENDER, sender)
+                    if (!msgUriStr.isNullOrEmpty()) {
+                        putExtra(MarkReadReceiver.EXTRA_MSG_URI, msgUriStr)
+                    }
+                }
+                val markReadPending = PendingIntent.getBroadcast(
+                    context,
+                    reqCode + 3,
+                    markReadIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                builder.addAction(0, "Mark as read", markReadPending)
+            }
+
+            val otp = if (AppPrefs.isNotifOtpCopyEnabled(context)) SmsClassifier.extractOtp(body) else null
             if (otp != null) {
                 val copyIntent = Intent(context, OtpCopyReceiver::class.java).apply {
                     putExtra(OtpCopyReceiver.EXTRA_OTP_CODE, otp)
@@ -120,7 +167,7 @@ class SmsReceiver : BroadcastReceiver() {
                 builder.addAction(0, "Copy $otp", copyPending)
             }
 
-            NotificationManagerCompat.from(context).notify((timestamp % 100000).toInt(), builder.build())
+            NotificationManagerCompat.from(context).notify(notifId, builder.build())
         } catch (_: SecurityException) {
             // Notification permission revoked
         }

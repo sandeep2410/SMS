@@ -28,11 +28,11 @@ jobs:
       - name: Upload Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: SMS-v2.9-release-apk
+          name: SMS-v3.2-release-apk
           path: app/build/outputs/apk/release/app-release.apk
 
       - name: Upload Release AAB
         uses: actions/upload-artifact@v4
         with:
-          name: SMS-v2.9-release-aab
+          name: SMS-v3.2-release-aab
           path: app/build/outputs/bundle/release/app-release.aab

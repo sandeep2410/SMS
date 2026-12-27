@@ -2,29 +2,41 @@
 
 An independent, privacy-first Android app for categorizing, grouping, swiping to delete, and bulk-deleting SMS messages—plus an offline **AES-256-GCM encrypted Walkie-Talkie** for nearby phones running the same app on Wi-Fi or mobile hotspot.
 
-## Direct APK Download (v2.9 — Latest, Signed Release, API 35)
+## Direct APK Download (v3.2 — Latest, Signed Release, API 35)
 
-- **Download APK directly:** [SMS-v2.9-release.apk](https://github.com/sandeep2410/SMS/raw/apk-download/SMS-v2.9-release.apk)
+- **Download APK directly:** [SMS-v3.2-release.apk](https://github.com/sandeep2410/SMS/raw/apk-download/SMS-v3.2-release.apk)
 - **Store Assets:** [icon_512x512.png](./store-assets/icon_512x512.png) · [feature_graphic_1024x500.png](./store-assets/feature_graphic_1024x500.png)
 - **GitHub Actions Build (APK + AAB):** [Actions → Build & Test APK](https://github.com/sandeep2410/SMS/actions)
 - **Privacy Policy:** [PRIVACY_POLICY.md](./PRIVACY_POLICY.md) · **License:** [MIT](./LICENSE)
-- **App Name:** `SMS` · **Package ID:** `com.sandeep.bulksmsdeleter` · **Version:** `2.9` (`versionCode 11`) · **Android:** `8.0+` (API 26–35)
+- **App Name:** `SMS` · **Package ID:** `com.sandeep.bulksmsdeleter` · **Version:** `3.2` (`versionCode 12`) · **Android:** `8.0+` (API 26–35)
 
 ---
 
 ## Install Guide & Free Store Publishing
 
-1. **Upgrading from v2.6 or earlier?** Uninstall the older debug-signed app once, then install `SMS-v2.9-release.apk` (v2.7+ uses a real 2048-bit RSA release signing key).
+1. **Upgrading from v2.6 or earlier?** Uninstall the older debug-signed app once, then install `SMS-v3.2-release.apk` (v2.7+ uses a real 2048-bit RSA release signing key).
 2. **If Google Play Protect warns:** Tap **More details → Install anyway**.
 3. **If SMS permissions are greyed out (Android 13+):** **App Settings → ⋮ → Allow restricted settings**, then allow SMS access & set default SMS app.
 4. **Free app stores ready for this signed APK:**
    - **Indus Appstore** (India / PhonePe), **Samsung Galaxy Store**, **Amazon Appstore**, and **F-Droid**.
-   - Upload `SMS-v2.9-release.apk`, `store-assets/icon_512x512.png`, `store-assets/feature_graphic_1024x500.png`, and [PRIVACY_POLICY.md](./PRIVACY_POLICY.md).
+   - Upload `SMS-v3.2-release.apk`, `store-assets/icon_512x512.png`, `store-assets/feature_graphic_1024x500.png`, and [PRIVACY_POLICY.md](./PRIVACY_POLICY.md).
    - **Important:** Back up your private release keystore (`sms-release.jks`) off GitHub—you need the same key for future store updates.
 
 ---
 
 ## All Updates & Fixes
+
+### v3.2 (Settings, Mark as Read, Folders, Markdown, Effects, Date Jump, Wallpapers, Fonts, Polls, Locked Chats, Link Shield & Smart Assistant)
+- **Feature Flags (`FeatureFlags.kt`):** Clean local flag config gating each differentiator independently (`MULTI_DEVICE_SYNC = false` — requires an external server).
+- **Rich Text Formatting (`RichTextFormatter.kt`):** Inline `**bold**`, `*italic*`, `~~strikethrough~~`, `` `monospace` ``, and bulleted lists with automatic plain-text SMS fallback.
+- **Expressive Send Effects (`ChatActivity`):** Long-press **Send** for **Confetti burst**, **Slam/Bounce**, or tap-to-reveal **Invisible Ink** (respects OS Reduce Motion setting).
+- **Custom Folders & Work Schedule (`FoldersDb.kt`):** Additive SQLite `folders` + `thread_folder_map` schema with create/rename/reorder/delete, sender/keyword auto-match rules, pre-seeded **Work** folder, and configurable **Work Hours mute schedule** in Settings.
+- **Date Search & Granular Filters:** In-chat **Calendar `Date` picker** jumping straight to the first message on/after a chosen date + global chips for **Links**, **Files/PDFs**, and **★ Starred**.
+- **Per-Chat Wallpapers & Global Fonts:** Pick any local image as a conversation wallpaper (with opacity slider & Android 12+ blur) + **Global App Font** (`System`, `Serif`, `Mono`, `Condensed`).
+- **Compose Controls & Unknown Banner:** Toggle to **hide the mic button**, plus auto-dismissing **Unknown sender (`Save / Block / ✕`)** banner.
+- **Interactive Local Polls (`[POLL]`):** Send & vote on compact in-chat poll cards.
+- **Locked Chats & Per-Contact Privacy:** Hidden **Locked Chats** folder behind device fingerprint/face/PIN, **per-contact hide notification preview**, and **manual SMS-only plain-text override**.
+- **Homepage, Receipts, Blurred Menu, 6-Category Settings, Mark as Read & Link Shield:** Pinned contact avatars strip, centered **`Search | Start chat`** bar, corner read-receipt rings, swipe-left timestamps/lock, swipe-right reply, blurred long-press menu with **partial text selection**, **Notification `Mark as read`**, **pre-click scam link warning**, and **on-device `✨` Smart Assistant**.
 
 ### v2.9 (Deep Black Starry Sky, 8 Swipeable Themes & Popping Interactive Chat Bubbles)
 - **Pure OLED Deep Black Starry Sky (default):** Pitch-black `#000000` background filled with **160 crisp twinkling stars**, 4-point sparkles on bright stars, shooting stars, and phone-tilt parallax.

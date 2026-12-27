@@ -166,4 +166,47 @@ class SmsClassifierTest {
         val prev = AppPrefs.nextTheme(AppPrefs.THEME_GALAXY, -1)
         assertEquals(AppPrefs.ALL_THEMES.last().id, prev)
     }
+
+    @Test
+    fun detectsHighRiskScamLinksAndSafeLinks() {
+        val scam = LinkSafety.assess(
+            rawUrl = "http://bit.ly/free-kyc",
+            senderAddress = "VM-ALERT",
+            messageBody = "URGENT: Your KYC will be blocked today. Verify now http://bit.ly/free-kyc",
+            isKnownContact = false
+        )
+        assertEquals(LinkSafety.RiskLevel.HIGH, scam.level)
+        assertTrue(scam.reasons.size >= 3)
+
+        val safe = LinkSafety.assess(
+            rawUrl = "https://example.com/info",
+            senderAddress = "+919876543210",
+            messageBody = "Check out this page https://example.com/info",
+            isKnownContact = true
+        )
+        assertEquals(LinkSafety.RiskLevel.LOW, safe.level)
+    }
+
+    @Test
+    fun extractsSmartInsightsLocally() {
+        val msgs = listOf(
+            SmsItem("1", "VK-BANK", "Your OTP is 654321 for login", 500L, SmsClassifier.CAT_OTP),
+            SmsItem("2", "INDIGO", "Flight 6E-204 confirmed for tomorrow", 400L, SmsClassifier.CAT_OTHER),
+            SmsItem("3", "BESCOM", "Electricity bill due Rs.1,250.00 before Friday", 300L, SmsClassifier.CAT_BANK),
+            SmsItem("4", "Mom", "Dinner tomorrow at 8 pm", 200L, SmsClassifier.CAT_PERSONAL, displayName = "Mom")
+        )
+        val insights = SmartContextExtractor.index(msgs)
+        assertTrue(insights.any { it.kind == InsightKind.OTP && it.actionValue == "654321" })
+        assertTrue(insights.any { it.kind == InsightKind.FLIGHT && it.actionValue.contains("6E-204") })
+        assertTrue(insights.any { it.kind == InsightKind.BILL && it.title.contains("1,250") })
+        assertTrue(insights.any { it.kind == InsightKind.PLAN && it.title.contains("tomorrow") })
+    }
+
+    @Test
+    fun stripsAndDetectsMarkdownFormatting() {
+        val md = "Hi **friend**, check *this* ~~old~~ `1234`\n- item one"
+        assertTrue(RichTextFormatter.hasMarkdown(md))
+        assertEquals("Hi friend, check this old 1234\n• item one", RichTextFormatter.stripFormatting(md))
+        assertFalse(RichTextFormatter.hasMarkdown("Plain text message"))
+    }
 }

@@ -97,12 +97,21 @@
                     app:tint="@color/gm_text_secondary" />
 
                 <ImageButton
+                    android:id="@+id/btn_ai"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="Smart Assistant"
+                    android:src="@drawable/ic_sparkles"
+                    app:tint="@color/gm_primary" />
+
+                <ImageButton
                     android:id="@+id/btn_help"
                     android:layout_width="36dp"
                     android:layout_height="36dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
-                    android:contentDescription="Setup &amp; security"
-                    android:src="@drawable/ic_help"
+                    android:contentDescription="Settings"
+                    android:src="@drawable/ic_settings"
                     app:tint="@color/gm_text_secondary" />
             </LinearLayout>
 
@@ -191,7 +200,7 @@
                 android:ellipsize="end"
                 android:gravity="end"
                 android:maxLines="1"
-                android:text="v2.9"
+                android:text="v3.2"
                 android:textColor="@color/gm_text_muted"
                 android:textSize="12sp" />
 
@@ -308,6 +317,16 @@
                             app:ensureMinTouchTargetSize="false" />
 
                         <com.google.android.material.chip.Chip
+                            android:id="@+id/chip_folders"
+                            style="@style/Widget.BulkSms.FilterChip"
+                            android:layout_width="wrap_content"
+                            android:layout_height="32dp"
+                            android:layout_marginStart="6dp"
+                            android:text="Folders"
+                            android:textSize="12sp"
+                            app:ensureMinTouchTargetSize="false" />
+
+                        <com.google.android.material.chip.Chip
                             android:id="@+id/chip_theme"
                             style="@style/Widget.BulkSms.FilterChip"
                             android:layout_width="wrap_content"
@@ -404,6 +423,19 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
+        <!-- Horizontal Pinned Contact Avatars Row (#1 — visible when ≥1 thread is pinned) -->
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/recycler_pinned"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:clipToPadding="false"
+            android:orientation="horizontal"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp"
+            android:paddingTop="4dp"
+            android:paddingBottom="4dp"
+            android:visibility="gone" />
+
         <!-- Floating Conversation List -->
         <FrameLayout
             android:layout_width="match_parent"
@@ -458,24 +490,60 @@
         </FrameLayout>
     </LinearLayout>
 
-    <!-- Extended Pill FAB: New Message (+) normally, Delete (N) when selected -->
-    <com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
-        android:id="@+id/fab_action"
+    <!-- Centered Floating Action Pair: Search & Start chat (#1) -->
+    <LinearLayout
+        android:id="@+id/fab_pair"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_gravity="bottom|end"
-        android:layout_marginEnd="20dp"
+        android:layout_gravity="bottom|center_horizontal"
         android:layout_marginBottom="20dp"
-        android:filterTouchesWhenObscured="true"
-        android:text="New"
-        android:textAllCaps="false"
-        android:textColor="@color/gm_on_primary_container"
-        android:textSize="14sp"
-        app:backgroundTint="@color/gm_primary_container"
-        app:cornerRadius="18dp"
-        app:elevation="5dp"
-        app:icon="@drawable/ic_add"
-        app:iconTint="@color/gm_on_primary_container" />
+        android:elevation="8dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="6dp"
+        android:paddingEnd="6dp"
+        android:paddingTop="5dp"
+        android:paddingBottom="5dp">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_fab_search"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="44dp"
+            android:minWidth="0dp"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp"
+            android:text="Search"
+            android:textAllCaps="false"
+            android:textSize="13.5sp"
+            app:icon="@drawable/ic_search"
+            app:iconPadding="6dp"
+            app:iconSize="18dp" />
+
+        <View
+            android:id="@+id/fab_pair_divider"
+            android:layout_width="1dp"
+            android:layout_height="22dp"
+            android:layout_marginStart="2dp"
+            android:layout_marginEnd="4dp"
+            android:background="#33FFFFFF" />
+
+        <com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
+            android:id="@+id/fab_action"
+            android:layout_width="wrap_content"
+            android:layout_height="44dp"
+            android:filterTouchesWhenObscured="true"
+            android:text="Start chat"
+            android:textAllCaps="false"
+            android:textColor="@color/gm_on_primary_container"
+            android:textSize="13.5sp"
+            app:backgroundTint="@color/gm_primary_container"
+            app:cornerRadius="22dp"
+            app:elevation="0dp"
+            app:icon="@drawable/ic_add"
+            app:iconTint="@color/gm_on_primary_container" />
+    </LinearLayout>
+
     <!-- Floating Theme Indicator Pill (shows briefly when swiping background) -->
     <TextView
         android:id="@+id/tv_theme_toast"

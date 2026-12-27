@@ -11,6 +11,16 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
+    <!-- Per-chat custom image wallpaper layer (#7) -->
+    <ImageView
+        android:id="@+id/chat_wallpaper"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:alpha="0.35"
+        android:contentDescription="@null"
+        android:scaleType="centerCrop"
+        android:visibility="gone" />
+
     <LinearLayout
         android:id="@+id/chat_root"
         android:layout_width="match_parent"
@@ -79,11 +89,11 @@
                 android:id="@+id/chat_btn_pin"
                 style="@style/Widget.Material3.Button.TextButton"
                 android:layout_width="wrap_content"
-                android:layout_height="38dp"
+                android:layout_height="36dp"
                 android:minWidth="0dp"
-                android:paddingStart="8dp"
-                android:paddingEnd="8dp"
-                android:text="Pin"
+                android:paddingStart="6dp"
+                android:paddingEnd="6dp"
+                android:text="Date"
                 android:textAllCaps="false"
                 android:textSize="12sp" />
 
@@ -91,24 +101,82 @@
                 android:id="@+id/chat_btn_block"
                 style="@style/Widget.Material3.Button.TextButton"
                 android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:minWidth="0dp"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
+                android:text="Options"
+                android:textAllCaps="false"
+                android:textSize="12sp" />
+
+            <ImageButton
+                android:id="@+id/chat_btn_delete_thread"
+                android:layout_width="38dp"
                 android:layout_height="38dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Delete conversation"
+                android:filterTouchesWhenObscured="true"
+                android:src="@drawable/ic_delete"
+                app:tint="@color/gm_danger" />
+        </LinearLayout>
+
+        <!-- Auto-dismissing Unknown Sender Banner (#9) -->
+        <LinearLayout
+            android:id="@+id/chat_unknown_banner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:layout_marginEnd="12dp"
+            android:layout_marginTop="6dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="12dp"
+            android:paddingEnd="6dp"
+            android:paddingTop="6dp"
+            android:paddingBottom="6dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/chat_unknown_text"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Unknown sender"
+                android:textColor="#FDE68A"
+                android:textSize="12sp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/chat_unknown_save"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="32dp"
+                android:minWidth="0dp"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
+                android:text="Save"
+                android:textAllCaps="false"
+                android:textSize="11.5sp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/chat_unknown_spam"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="32dp"
                 android:minWidth="0dp"
                 android:paddingStart="6dp"
                 android:paddingEnd="6dp"
                 android:text="Block"
                 android:textAllCaps="false"
                 android:textColor="@color/gm_danger"
-                android:textSize="12sp" />
+                android:textSize="11.5sp" />
 
             <ImageButton
-                android:id="@+id/chat_btn_delete_thread"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
+                android:id="@+id/chat_unknown_dismiss"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="Delete conversation"
-                android:filterTouchesWhenObscured="true"
-                android:src="@drawable/ic_delete"
-                app:tint="@color/gm_danger" />
+                android:contentDescription="Dismiss"
+                android:src="@drawable/ic_close" />
         </LinearLayout>
 
         <!-- Recipient row (only shown when composing a new message) -->
@@ -171,6 +239,49 @@
             android:paddingTop="12dp"
             android:paddingBottom="16dp" />
 
+        <!-- Quote-Reply Banner (shown when swiping right on a bubble or tapping Reply) -->
+        <LinearLayout
+            android:id="@+id/chat_reply_bar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:layout_marginEnd="12dp"
+            android:layout_marginBottom="4dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="12dp"
+            android:paddingEnd="6dp"
+            android:paddingTop="6dp"
+            android:paddingBottom="6dp"
+            android:visibility="gone">
+
+            <ImageView
+                android:id="@+id/chat_reply_icon"
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:contentDescription="Replying"
+                android:src="@drawable/ic_reply" />
+
+            <TextView
+                android:id="@+id/chat_reply_text"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginStart="8dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="#E2E8F0"
+                android:textSize="12.5sp" />
+
+            <ImageButton
+                android:id="@+id/chat_reply_close"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Cancel reply"
+                android:src="@drawable/ic_close" />
+        </LinearLayout>
+
         <!-- Bottom Dual-SIM Pill (shown only when device has 2+ active SIMs) -->
         <com.google.android.material.chip.ChipGroup
             android:id="@+id/chat_sim_group"
@@ -184,17 +295,26 @@
             app:singleSelection="true"
             android:visibility="gone" />
 
-        <!-- Bottom Reply Composer -->
+        <!-- Bottom Reply Composer (with Voice/Note Mic Button — tap opens sheet, no accidental recording) -->
         <LinearLayout
             android:id="@+id/chat_composer"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingStart="12dp"
-            android:paddingEnd="12dp"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
             android:paddingTop="6dp"
             android:paddingBottom="10dp">
+
+            <ImageButton
+                android:id="@+id/chat_btn_attach"
+                android:layout_width="42dp"
+                android:layout_height="42dp"
+                android:layout_marginEnd="6dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Attach note or voice"
+                android:src="@drawable/ic_note" />
 
             <EditText
                 android:id="@+id/chat_et_message"
@@ -206,8 +326,8 @@
                 android:inputType="textCapSentences|textMultiLine"
                 android:maxLines="4"
                 android:minHeight="46dp"
-                android:paddingStart="18dp"
-                android:paddingEnd="18dp"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
                 android:paddingTop="10dp"
                 android:paddingBottom="10dp"
                 android:textColor="@color/gm_text_primary"
@@ -215,15 +335,71 @@
                 android:textSize="15sp" />
 
             <ImageButton
+                android:id="@+id/chat_btn_voice"
+                android:layout_width="42dp"
+                android:layout_height="42dp"
+                android:layout_marginStart="4dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Voice memo or dictation"
+                android:src="@drawable/ic_mic" />
+
+            <ImageButton
                 android:id="@+id/chat_btn_send"
-                android:layout_width="46dp"
-                android:layout_height="46dp"
-                android:layout_marginStart="8dp"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:layout_marginStart="4dp"
                 android:contentDescription="Send SMS"
                 android:filterTouchesWhenObscured="true"
                 android:src="@drawable/ic_send" />
         </LinearLayout>
     </LinearLayout>
+
+    <!-- Blurred Floating Long-Press Menu Overlay (#3) -->
+    <FrameLayout
+        android:id="@+id/chat_floating_overlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#B8000000"
+        android:clickable="true"
+        android:elevation="16dp"
+        android:focusable="true"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:id="@+id/chat_floating_card"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:layout_marginStart="24dp"
+            android:layout_marginEnd="24dp"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                android:id="@+id/chat_float_preview"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="4"
+                android:textColor="#F8FAFC"
+                android:textSize="14sp" />
+
+            <LinearLayout
+                android:id="@+id/chat_float_emojis"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:gravity="center"
+                android:orientation="horizontal" />
+
+            <LinearLayout
+                android:id="@+id/chat_float_actions"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:orientation="vertical" />
+        </LinearLayout>
+    </FrameLayout>
 
     <!-- Floating Theme Indicator Pill (shows briefly on background swipe) -->
     <TextView
@@ -233,7 +409,7 @@
         android:layout_gravity="top|center_horizontal"
         android:layout_marginTop="92dp"
         android:alpha="0"
-        android:elevation="8dp"
+        android:elevation="12dp"
         android:paddingStart="16dp"
         android:paddingEnd="16dp"
         android:paddingTop="7dp"

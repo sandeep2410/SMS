@@ -75,9 +75,11 @@ object SmsRepository {
             Telephony.Sms.BODY,
             Telephony.Sms.DATE,
             Telephony.Sms.TYPE,
-            Telephony.Sms.READ
+            Telephony.Sms.READ,
+            Telephony.Sms.STATUS
         )
         val hasContacts = context != null &&
+            AppPrefs.isShowContactsEnabled(context) &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
 
         resolver.query(
@@ -93,6 +95,7 @@ object SmsRepository {
             val dateIdx = cursor.getColumnIndex(Telephony.Sms.DATE)
             val typeIdx = cursor.getColumnIndex(Telephony.Sms.TYPE)
             val readIdx = cursor.getColumnIndex(Telephony.Sms.READ)
+            val statusIdx = cursor.getColumnIndex(Telephony.Sms.STATUS)
             if (idIdx < 0) return items
 
             while (cursor.moveToNext()) {
@@ -102,6 +105,7 @@ object SmsRepository {
                 val date = if (dateIdx >= 0) cursor.getLong(dateIdx) else 0L
                 val type = if (typeIdx >= 0) cursor.getInt(typeIdx) else Telephony.Sms.MESSAGE_TYPE_INBOX
                 val isRead = if (readIdx >= 0) cursor.getInt(readIdx) != 0 else true
+                val status = if (statusIdx >= 0) cursor.getInt(statusIdx) else -1
                 val display = if (hasContacts && context != null) resolveContactName(context, addr) else addr
                 items.add(
                     SmsItem(
@@ -112,7 +116,8 @@ object SmsRepository {
                         category = SmsClassifier.categorize(addr, body),
                         type = type,
                         isRead = isRead,
-                        displayName = display
+                        displayName = display,
+                        status = status
                     )
                 )
             }
@@ -145,6 +150,35 @@ object SmsRepository {
             } catch (_: Exception) {
                 // Only succeeds when holding default SMS role
             }
+        }
+    }
+
+    fun markSenderUnreadAsRead(resolver: ContentResolver, senderAddress: String) {
+        val targetKey = SmsClassifier.normalizeSenderKey(senderAddress)
+        val unreadIds = mutableListOf<String>()
+        try {
+            resolver.query(
+                Telephony.Sms.Inbox.CONTENT_URI,
+                arrayOf(Telephony.Sms._ID, Telephony.Sms.ADDRESS),
+                "${Telephony.Sms.READ} = 0",
+                null,
+                null
+            )?.use { cursor ->
+                val idIdx = cursor.getColumnIndex(Telephony.Sms._ID)
+                val addrIdx = cursor.getColumnIndex(Telephony.Sms.ADDRESS)
+                if (idIdx < 0) return
+                while (cursor.moveToNext()) {
+                    val addr = if (addrIdx >= 0) cursor.getString(addrIdx).orEmpty() else ""
+                    if (SmsClassifier.normalizeSenderKey(addr) == targetKey) {
+                        cursor.getString(idIdx)?.let { unreadIds.add(it) }
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            return
+        }
+        if (unreadIds.isNotEmpty()) {
+            markMessagesRead(resolver, unreadIds)
         }
     }
 
@@ -232,7 +266,7 @@ object SmsRepository {
         }
         return JSONObject().apply {
             put("app", "SMS")
-            put("version", "2.9")
+            put("version", "3.2")
             put("exportedAt", System.currentTimeMillis())
             put("count", items.size)
             put("messages", arr)
