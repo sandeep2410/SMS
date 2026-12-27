@@ -10,6 +10,15 @@ data class SmsItem(
     val category: String
 )
 
+data class SmsRow(
+    val key: String,
+    val representative: SmsItem,
+    val ids: List<String>,
+    val isGrouped: Boolean
+) {
+    val count: Int get() = ids.size
+}
+
 object SmsClassifier {
 
     const val CAT_ALL = "ALL"
@@ -125,4 +134,28 @@ object SmsClassifier {
         }
         return true
     }
+
+    fun groupRowsBySender(items: List<SmsItem>): List<SmsRow> {
+        val buckets = linkedMapOf<String, MutableList<SmsItem>>()
+        for (item in items) {
+            val key = item.address.trim().lowercase(Locale.ROOT).ifEmpty { "unknown" }
+            buckets.getOrPut(key) { mutableListOf() }.add(item)
+        }
+        return buckets.entries
+            .map { (key, list) ->
+                val newest = list.maxByOrNull { it.dateMillis } ?: list.first()
+                SmsRow(
+                    key = "grp:$key",
+                    representative = newest,
+                    ids = list.map { it.id },
+                    isGrouped = true
+                )
+            }
+            .sortedByDescending { it.representative.dateMillis }
+    }
+
+    fun toFlatRows(items: List<SmsItem>): List<SmsRow> =
+        items.map { item ->
+            SmsRow(key = "msg:${item.id}", representative = item, ids = listOf(item.id), isGrouped = false)
+        }
 }

@@ -4,6 +4,9 @@
     <uses-feature
         android:name="android.hardware.telephony"
         android:required="false" />
+    <uses-feature
+        android:name="android.hardware.microphone"
+        android:required="false" />
 
     <!-- Permissions required by Android ROLE_SMS (Default SMS App) -->
     <uses-permission android:name="android.permission.READ_SMS" />
@@ -13,14 +16,24 @@
     <!-- Optional: show incoming SMS notifications while temporarily set as default -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Offline Nearby Walkie-Talkie (same Wi-Fi / hotspot mDNS + UDP audio) -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+
     <application
         android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:enableOnBackInvokedCallback="true"
+        android:fullBackupContent="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/Theme.BulkSmsDeleter">
+        android:theme="@style/Theme.BulkSmsDeleter"
+        android:usesCleartextTraffic="false">
 
         <activity
             android:name=".MainActivity"
@@ -44,6 +57,14 @@
                 <data android:scheme="mmsto" />
             </intent-filter>
         </activity>
+
+        <!-- Nearby Push-to-Talk Walkie-Talkie (same Wi-Fi / Hotspot) -->
+        <activity
+            android:name=".WalkieTalkieActivity"
+            android:exported="false"
+            android:label="Walkie-Talkie"
+            android:screenOrientation="portrait"
+            android:windowSoftInputMode="adjustResize" />
 
         <!-- Required by Android ROLE_SMS: stores incoming SMS so no messages are lost -->
         <receiver

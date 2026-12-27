@@ -57,4 +57,38 @@ class SmsClassifierTest {
         assertFalse(SmsClassifier.matchesFilters(newPromo, SmsClassifier.CAT_PROMO, "", 30, now))
         assertFalse(SmsClassifier.matchesFilters(oldPromo, SmsClassifier.CAT_BANK, "", 0, now))
     }
+
+    @Test
+    fun groupsMessagesBySenderAndSortsNewestFirst() {
+        val items = listOf(
+            SmsItem("1", "AD-HDFCBK", "Older bank SMS", 100L, SmsClassifier.CAT_BANK),
+            SmsItem("2", "VK-AMAZON", "OTP 1234", 300L, SmsClassifier.CAT_OTP),
+            SmsItem("3", "ad-hdfcbk", "Newer bank SMS", 200L, SmsClassifier.CAT_BANK)
+        )
+        val grouped = SmsClassifier.groupRowsBySender(items)
+        assertEquals(2, grouped.size)
+        assertEquals("VK-AMAZON", grouped[0].representative.address)
+        assertEquals(1, grouped[0].count)
+        assertEquals("Newer bank SMS", grouped[1].representative.body)
+        assertEquals(2, grouped[1].count)
+        assertEquals(listOf("1", "3"), grouped[1].ids)
+    }
+
+    @Test
+    fun encryptsAndRejectsTamperedWalkiePackets() {
+        val key = AppSecurity.deriveChannelKey("7391")!!
+        val wrongKey = AppSecurity.deriveChannelKey("1111")!!
+        val plain = "hello-secure-voice".toByteArray(Charsets.UTF_8)
+
+        val encrypted = AppSecurity.encryptPacket(plain, key)
+        val decrypted = AppSecurity.decryptPacket(encrypted, encrypted.size, key)
+        assertEquals("hello-secure-voice", String(decrypted!!, Charsets.UTF_8))
+
+        // Wrong PIN must fail authentication
+        assertEquals(null, AppSecurity.decryptPacket(encrypted, encrypted.size, wrongKey))
+
+        // Flip 1 bit -> GCM auth tag must reject tampered packet
+        encrypted[encrypted.lastIndex] = (encrypted[encrypted.lastIndex].toInt() xor 0x01).toByte()
+        assertEquals(null, AppSecurity.decryptPacket(encrypted, encrypted.size, key))
+    }
 }

@@ -19,26 +19,25 @@ import java.util.Locale
 import kotlin.math.abs
 
 class SmsAdapter(
-    private val isSelectedProvider: (String) -> Boolean,
-    private val onToggleSelection: (SmsItem) -> Unit,
-    private val onOpenDetail: (SmsItem) -> Unit
-) : ListAdapter<SmsItem, SmsAdapter.ViewHolder>(DiffCallback) {
+    private val isRowSelectedProvider: (SmsRow) -> Boolean,
+    private val onToggleRow: (SmsRow) -> Unit,
+    private val onOpenDetail: (SmsRow) -> Unit
+) : ListAdapter<SmsRow, SmsAdapter.ViewHolder>(DiffCallback) {
 
     private val timeFmt = SimpleDateFormat("HH:mm", Locale.getDefault())
     private val dayFmt = SimpleDateFormat("EEE", Locale.getDefault())
     private val dayMonthFmt = SimpleDateFormat("dd MMM", Locale.getDefault())
     private val fullDateFmt = SimpleDateFormat("dd MMM yy", Locale.getDefault())
 
-    // Google Messages pastel sender avatar pairs (background, foreground)
     private val avatarPalette = listOf(
-        "#D3E3FD" to "#0B57D0", // Blue
-        "#C4EED0" to "#146C2E", // Green
-        "#E9D5FF" to "#6B21A8", // Purple
-        "#FFE0B2" to "#B45309", // Amber/Orange
-        "#CCFBF1" to "#0F766E", // Teal
-        "#FCE7F3" to "#BE185D", // Pink
-        "#E0E7FF" to "#3730A3", // Indigo
-        "#FEE2E2" to "#B91C1C"  // Coral
+        "#D3E3FD" to "#0B57D0",
+        "#C4EED0" to "#146C2E",
+        "#E9D5FF" to "#6B21A8",
+        "#FFE0B2" to "#B45309",
+        "#CCFBF1" to "#0F766E",
+        "#FCE7F3" to "#BE185D",
+        "#E0E7FF" to "#3730A3",
+        "#FEE2E2" to "#B91C1C"
     )
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
@@ -47,16 +46,21 @@ class SmsAdapter(
     }
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
-        val item = getItem(position)
+        val row = getItem(position)
+        val item = row.representative
         val ctx = holder.itemView.context
         val density = ctx.resources.displayMetrics.density
-        val selected = isSelectedProvider(item.id)
+        val selected = isRowSelectedProvider(row)
 
-        holder.tvSender.text = item.address
+        holder.tvSender.text = if (row.isGrouped && row.count > 1) {
+            "${item.address} (${row.count})"
+        } else {
+            item.address
+        }
         holder.tvBody.text = item.body.replace("\n", " ").trim().ifEmpty { "(Empty message)" }
         holder.tvDate.text = formatDate(item.dateMillis)
 
-        // Google Messages avatar: pastel initial circle -> flips to blue checkmark circle when selected
+        // Avatar circle: pastel initial -> flips to Google Blue checkmark circle when selected
         if (selected) {
             holder.tvAvatar.text = ""
             holder.tvAvatar.background = GradientDrawable().apply {
@@ -64,7 +68,7 @@ class SmsAdapter(
                 setColor(ContextCompat.getColor(ctx, R.color.gm_primary))
             }
             holder.ivCheck.visibility = View.VISIBLE
-            holder.row.background = GradientDrawable().apply {
+            holder.rowLayout.background = GradientDrawable().apply {
                 cornerRadius = 18f * density
                 setColor(ContextCompat.getColor(ctx, R.color.gm_row_selected))
             }
@@ -79,26 +83,38 @@ class SmsAdapter(
                 setColor(Color.parseColor(bgHex))
             }
             holder.ivCheck.visibility = View.GONE
-            holder.row.background = null
+            holder.rowLayout.background = null
         }
 
-        // Subtle inline category badge (hidden for OTHER to keep rows calm and airy)
-        if (item.category == SmsClassifier.CAT_OTHER) {
-            holder.tvCategory.visibility = View.GONE
-        } else {
-            val (fgRes, bgRes) = categoryColors(item.category)
-            holder.tvCategory.visibility = View.VISIBLE
-            holder.tvCategory.text = item.category
-            holder.tvCategory.setTextColor(ContextCompat.getColor(ctx, fgRes))
-            holder.tvCategory.background = GradientDrawable().apply {
-                cornerRadius = 10f * density
-                setColor(ContextCompat.getColor(ctx, bgRes))
+        // Badge: show message count pill when grouped, else subtle category badge
+        when {
+            row.isGrouped && row.count > 1 -> {
+                holder.tvCategory.visibility = View.VISIBLE
+                holder.tvCategory.text = "${row.count} msgs"
+                holder.tvCategory.setTextColor(ContextCompat.getColor(ctx, R.color.gm_on_primary_container))
+                holder.tvCategory.background = GradientDrawable().apply {
+                    cornerRadius = 10f * density
+                    setColor(ContextCompat.getColor(ctx, R.color.gm_primary_container))
+                }
+            }
+            item.category == SmsClassifier.CAT_OTHER -> {
+                holder.tvCategory.visibility = View.GONE
+            }
+            else -> {
+                val (fgRes, bgRes) = categoryColors(item.category)
+                holder.tvCategory.visibility = View.VISIBLE
+                holder.tvCategory.text = item.category
+                holder.tvCategory.setTextColor(ContextCompat.getColor(ctx, fgRes))
+                holder.tvCategory.background = GradientDrawable().apply {
+                    cornerRadius = 10f * density
+                    setColor(ContextCompat.getColor(ctx, bgRes))
+                }
             }
         }
 
-        holder.row.setOnClickListener { onToggleSelection(item) }
-        holder.row.setOnLongClickListener {
-            onOpenDetail(item)
+        holder.rowLayout.setOnClickListener { onToggleRow(row) }
+        holder.rowLayout.setOnLongClickListener {
+            onOpenDetail(row)
             true
         }
     }
@@ -126,7 +142,7 @@ class SmsAdapter(
     }
 
     class ViewHolder(view: View) : RecyclerView.ViewHolder(view) {
-        val row: LinearLayout = view.findViewById(R.id.row_sms)
+        val rowLayout: LinearLayout = view.findViewById(R.id.row_sms)
         val tvAvatar: TextView = view.findViewById(R.id.tv_avatar)
         val ivCheck: ImageView = view.findViewById(R.id.iv_check)
         val tvSender: TextView = view.findViewById(R.id.tv_sender)
@@ -135,8 +151,8 @@ class SmsAdapter(
         val tvCategory: TextView = view.findViewById(R.id.tv_category)
     }
 
-    private object DiffCallback : DiffUtil.ItemCallback<SmsItem>() {
-        override fun areItemsTheSame(oldItem: SmsItem, newItem: SmsItem): Boolean = oldItem.id == newItem.id
-        override fun areContentsTheSame(oldItem: SmsItem, newItem: SmsItem): Boolean = oldItem == newItem
+    private object DiffCallback : DiffUtil.ItemCallback<SmsRow>() {
+        override fun areItemsTheSame(oldItem: SmsRow, newItem: SmsRow): Boolean = oldItem.key == newItem.key
+        override fun areContentsTheSame(oldItem: SmsRow, newItem: SmsRow): Boolean = oldItem == newItem
     }
 }
