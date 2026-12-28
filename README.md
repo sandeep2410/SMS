@@ -6,6 +6,8 @@ An independent, privacy-first Android app for categorizing, grouping, swiping to
 
 - **Download APK directly:** [SMS-v3.5-release.apk](https://github.com/sandeep2410/SMS/raw/apk-download/SMS-v3.5-release.apk)
 - **Store Assets:** [icon_512x512.png](./store-assets/icon_512x512.png) · [feature_graphic_1024x500.png](./store-assets/feature_graphic_1024x500.png)
+- **Screenshots (1080×1920):** [Inbox](./store-assets/screenshot_1_inbox.png) · [Chat](./store-assets/screenshot_2_chat.png) · [Settings](./store-assets/screenshot_3_settings.png) · [Insights & Walkie-Talkie](./store-assets/screenshot_4_walkie_insights.png)
+- **Promo Video (18s, 1080×1920 MP4):** [sms_promo_v3.5.mp4](./store-assets/sms_promo_v3.5.mp4)
 - **GitHub Actions Build (APK + AAB):** [Actions → Build, Lint & Test APK](https://github.com/sandeep2410/SMS/actions)
 - **Privacy Policy:** [PRIVACY_POLICY.md](./PRIVACY_POLICY.md) · **License:** [MIT](./LICENSE) · **Notices:** [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)
 - **Creator:** **Sai Sandeep Dinakari** · **App Name:** `SMS` · **Package ID:** `com.sandeep.bulksmsdeleter` · **Version:** `3.5` (`versionCode 15`) · **Android:** `8.0+` (API 26–35)
