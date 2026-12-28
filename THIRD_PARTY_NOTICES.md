@@ -1,6 +1,6 @@
 # Third-Party Open-Source Notices
 
-SMS (`com.sandeep.bulksmsdeleter`) is original software licensed under the [MIT License](./LICENSE).
+SMS (`com.sandeep.bulksmsdeleter`) is original software created by **Sai Sandeep Dinakari** and licensed under the [MIT License](./LICENSE).
 It uses the following open-source libraries, each licensed under its respective license:
 
 | Library | License |

@@ -2,7 +2,7 @@
 
 **Last updated:** December 27, 2026
 
-SMS (`com.sandeep.bulksmsdeleter`) is an independent, on-device Android utility created by `sandeep2410`.
+SMS (`com.sandeep.bulksmsdeleter`) is an independent, on-device Android utility created by **Sai Sandeep Dinakari** (`sandeep2410`).
 
 ## 1. No Data Collection or Cloud Servers
 - **100% Local Processing:** All SMS reading, categorization, filtering, grouping, and deletion happen strictly on your phone.

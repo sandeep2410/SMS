@@ -2,29 +2,32 @@
 
 An independent, privacy-first Android app for categorizing, grouping, swiping to delete, and bulk-deleting SMS messages—plus an offline **AES-256-GCM encrypted Walkie-Talkie** for nearby phones running the same app on Wi-Fi or mobile hotspot.
 
-## Direct APK Download (v3.4 — Latest, Signed Release, API 35)
+## Direct APK Download (v3.5 — Latest, Signed Release, API 35)
 
-- **Download APK directly:** [SMS-v3.4-release.apk](https://github.com/sandeep2410/SMS/raw/apk-download/SMS-v3.4-release.apk)
+- **Download APK directly:** [SMS-v3.5-release.apk](https://github.com/sandeep2410/SMS/raw/apk-download/SMS-v3.5-release.apk)
 - **Store Assets:** [icon_512x512.png](./store-assets/icon_512x512.png) · [feature_graphic_1024x500.png](./store-assets/feature_graphic_1024x500.png)
 - **GitHub Actions Build (APK + AAB):** [Actions → Build, Lint & Test APK](https://github.com/sandeep2410/SMS/actions)
 - **Privacy Policy:** [PRIVACY_POLICY.md](./PRIVACY_POLICY.md) · **License:** [MIT](./LICENSE) · **Notices:** [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)
-- **App Name:** `SMS` · **Package ID:** `com.sandeep.bulksmsdeleter` · **Version:** `3.4` (`versionCode 14`) · **Android:** `8.0+` (API 26–35)
+- **Creator:** **Sai Sandeep Dinakari** · **App Name:** `SMS` · **Package ID:** `com.sandeep.bulksmsdeleter` · **Version:** `3.5` (`versionCode 15`) · **Android:** `8.0+` (API 26–35)
 
 ---
 
 ## Install Guide & Free Store Publishing
 
-1. **Upgrading from v2.6 or earlier?** Uninstall the older debug-signed app once, then install `SMS-v3.4-release.apk` (v2.7+ uses a real 2048-bit RSA release signing key).
+1. **Upgrading from v2.6 or earlier?** Uninstall the older debug-signed app once, then install `SMS-v3.5-release.apk` (v2.7+ uses a real 2048-bit RSA release signing key).
 2. **If Google Play Protect warns:** Tap **More details → Install anyway**.
 3. **If SMS permissions are greyed out (Android 13+):** **App Settings → ⋮ → Allow restricted settings**, then allow SMS access & set default SMS app.
 4. **Free app stores ready for this signed APK:**
    - **Indus Appstore** (India / PhonePe), **Samsung Galaxy Store**, **Amazon Appstore**, and **F-Droid**.
-   - Upload `SMS-v3.4-release.apk`, `store-assets/icon_512x512.png`, `store-assets/feature_graphic_1024x500.png`, and [PRIVACY_POLICY.md](./PRIVACY_POLICY.md).
+   - Upload `SMS-v3.5-release.apk`, `store-assets/icon_512x512.png`, `store-assets/feature_graphic_1024x500.png`, and [PRIVACY_POLICY.md](./PRIVACY_POLICY.md).
    - **Important:** Back up your private release keystore (`sms-release.jks`) off GitHub—you need the same key for future store updates.
 
 ---
 
 ## All Updates & Fixes
+
+### v3.5 (Creator Attribution)
+- Updated creator & copyright attribution to **Sai Sandeep Dinakari** inside **Settings → About this app**, [LICENSE](./LICENSE), [PRIVACY_POLICY.md](./PRIVACY_POLICY.md), [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md), and [README.md](./README.md).
 
 ### v3.4 (Modern Android Ecosystem, MMS Reader, Power-User Controls & 52+ Tests)
 - **MMS Reading & Inline Photos (`MmsReader.kt`):** Reads existing MMS threads, text parts, and attachment metadata from `content://mms/`, displays sampled photo thumbnails inline (tap to open), supports safe MMS deletion, and includes MMS files in the **Files** filter.

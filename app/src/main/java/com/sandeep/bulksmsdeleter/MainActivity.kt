@@ -827,18 +827,18 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         when {
             permOk && roleOk -> {
                 cardSetup.visibility = View.GONE
-                tvSubtitleMeta.text = if (allSms.isEmpty()) "v3.4 · Swipe sky" else "${displayedRows.size} ${if (groupBySender) "threads" else "msgs"} · v3.4"
+                tvSubtitleMeta.text = if (allSms.isEmpty()) "v3.5 · Swipe sky" else "${displayedRows.size} ${if (groupBySender) "threads" else "msgs"} · v3.5"
             }
             !permOk -> {
                 cardSetup.visibility = View.VISIBLE
-                tvSubtitleMeta.text = "v3.4 · Step 1/2"
+                tvSubtitleMeta.text = "v3.5 · Step 1/2"
                 tvSetupTitle.text = getString(R.string.setup_title)
                 tvSetupDesc.text = "$permLine\n$roleLine\n\nOn Android 13+, if greyed out: App Settings → ⋮ → Allow restricted settings."
                 btnSetupPrimary.text = getString(R.string.btn_grant_perm)
             }
             else -> {
                 cardSetup.visibility = View.VISIBLE
-                tvSubtitleMeta.text = "v3.4 · Step 2/2"
+                tvSubtitleMeta.text = "v3.5 · Step 2/2"
                 tvSetupTitle.text = "Set as default to delete"
                 tvSetupDesc.text = "$permLine\n$roleLine\n\nAndroid requires default SMS status to delete messages."
                 btnSetupPrimary.text = getString(R.string.btn_set_default)
@@ -883,7 +883,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             "Switch Default SMS App"
         )
         MaterialAlertDialogBuilder(this)
-            .setTitle("Security & Tools · v3.4")
+            .setTitle("Security & Tools · v3.5")
             .setItems(items) { _, which ->
                 when (which) {
                     0 -> {
@@ -1306,7 +1306,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
-                val currentName = "SMS-v3.4-release.apk"
+                val currentName = "SMS-v3.5-release.apk"
                 when {
                     err != null -> {
                         MaterialAlertDialogBuilder(this)
@@ -1321,7 +1321,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     latestApkName != null && latestApkName != currentName -> {
                         MaterialAlertDialogBuilder(this)
                             .setTitle("Update Available")
-                            .setMessage("Found $latestApkName (you have v3.4). Download now?")
+                            .setMessage("Found $latestApkName (you have v3.5). Download now?")
                             .setPositiveButton("Download") { _, _ ->
                                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(latestUrl)))
                             }
@@ -1329,7 +1329,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                             .show()
                     }
                     else -> {
-                        Toast.makeText(this, "You are on the latest version (v3.4)", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, "You are on the latest version (v3.5)", Toast.LENGTH_SHORT).show()
                     }
                 }
             }
@@ -1686,7 +1686,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val rowCount = displayedRows.size
 
         if (hasSmsPermissions() && isDefaultSmsApp() && !isBusy) {
-            tvSubtitleMeta.text = if (groupBySender) "$rowCount threads · v3.4" else "$rowCount msgs · v3.4"
+            tvSubtitleMeta.text = if (groupBySender) "$rowCount threads · v3.5" else "$rowCount msgs · v3.5"
         }
 
         if (selCount > 0) {
@@ -1781,6 +1781,6 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         private const val SHAKE_DELTA_THRESHOLD = 9.5f
         private const val SHAKE_COOLDOWN_MS = 650L
         private const val LATEST_APK_FALLBACK_URL =
-            "https://github.com/sandeep2410/SMS/raw/apk-download/SMS-v3.4-release.apk"
+            "https://github.com/sandeep2410/SMS/raw/apk-download/SMS-v3.5-release.apk"
     }
 }

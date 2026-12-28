@@ -404,8 +404,11 @@ class SettingsActivity : AppCompatActivity() {
             addDivider(card)
             addNavRow(card, "App permissions & info", "Open Android App Settings") { openAppSettings() }
             addDivider(card)
-            addNavRow(card, "SMS v3.4", "Build 14 · API 26–35 · On-device · MIT License") {
-                Toast.makeText(this, "SMS v3.4", Toast.LENGTH_SHORT).show()
+            addNavRow(card, "SMS v3.5", "Build 15 · Created by Sai Sandeep Dinakari · MIT License") {
+                MaterialAlertDialogBuilder(this)
+                    .setTitle("SMS v3.5")
+                    .setMessage("Created by Sai Sandeep Dinakari\nBuild 15 · Android 8.0–15 (API 26–35)\nOn-device · Zero cloud upload · MIT License")
+                    .setPositiveButton("OK", null).show()
             }
         }
     }
@@ -607,7 +610,7 @@ class SettingsActivity : AppCompatActivity() {
         Toast.makeText(this, "Checking GitHub…", Toast.LENGTH_SHORT).show()
         executor.execute {
             var latestApkName: String? = null
-            var latestUrl = "https://github.com/sandeep2410/SMS/raw/apk-download/SMS-v3.4-release.apk"
+            var latestUrl = "https://github.com/sandeep2410/SMS/raw/apk-download/SMS-v3.5-release.apk"
             var err: String? = null
             try {
                 val conn = (URL("https://api.github.com/repos/sandeep2410/SMS/contents?ref=apk-download").openConnection() as HttpURLConnection).apply {
@@ -635,11 +638,11 @@ class SettingsActivity : AppCompatActivity() {
                         .setMessage("Could not check ($err). Open download link?")
                         .setPositiveButton("Open") { _, _ -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(latestUrl))) }
                         .setNegativeButton("Close", null).show()
-                    latestApkName != null && latestApkName != "SMS-v3.4-release.apk" -> MaterialAlertDialogBuilder(this).setTitle("Update Available")
-                        .setMessage("Found $latestApkName (you have v3.4). Download now?")
+                    latestApkName != null && latestApkName != "SMS-v3.5-release.apk" -> MaterialAlertDialogBuilder(this).setTitle("Update Available")
+                        .setMessage("Found $latestApkName (you have v3.5). Download now?")
                         .setPositiveButton("Download") { _, _ -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(latestUrl))) }
                         .setNegativeButton("Later", null).show()
-                    else -> Toast.makeText(this, "You are on the latest version (v3.4)", Toast.LENGTH_SHORT).show()
+                    else -> Toast.makeText(this, "You are on the latest version (v3.5)", Toast.LENGTH_SHORT).show()
                 }
             }
         }
